@@ -613,7 +613,10 @@ export function checkInParticipant(
       (r) => r.shortCode === code.toUpperCase() || r.qrToken === code,
     );
     if (!registration)
-      throw new ServiceError("NOT_FOUND", "Запись не найдена.");
+      throw new ServiceError(
+        "NOT_FOUND",
+        code.includes(".") ? "Код не распознан." : "Запись не найдена.",
+      );
     if (registration.eventId !== eventId || registration.status !== "CONFIRMED")
       throw new ServiceError("NOT_FOUND", "Запись не найдена на это событие.");
     const participant = store.users.find((u) => u.id === registration.userId)!;
