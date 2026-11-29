@@ -68,6 +68,9 @@ model User {
   priorityVisits Int            @default(0)
   // Закрытый профиль: другие видят только имя (сам пользователь и админ — всё).
   profilePrivate Boolean        @default(false)
+  // Необязательные поля профиля: «о себе» и интересы.
+  about          String?
+  interests      String[]       @default([])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

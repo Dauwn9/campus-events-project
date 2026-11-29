@@ -167,3 +167,40 @@ export async function setProfilePrivacy(userId: string, isPrivate: boolean) {
     return { profilePrivate: isPrivate };
   });
 }
+
+export type ProfileDetails = { about: string; interests: string[] };
+
+/** «О себе» и интересы пользователя. */
+export async function getProfileDetails(userId: string): Promise<ProfileDetails> {
+  if (!USE_MOCKS) {
+    const user = await getPrisma().user.findUnique({
+      where: { id: userId },
+      select: { about: true, interests: true },
+    });
+    return { about: user?.about ?? "", interests: user?.interests ?? [] };
+  }
+  const user = readStore().users.find((item) => item.id === userId);
+  return { about: user?.about ?? "", interests: user?.interests ?? [] };
+}
+
+/** Пользователь сам меняет «о себе» и интересы. */
+export async function updateProfileDetails(
+  userId: string,
+  details: ProfileDetails,
+): Promise<ProfileDetails> {
+  if (!USE_MOCKS) {
+    const updated = await getPrisma().user.update({
+      where: { id: userId },
+      data: { about: details.about || null, interests: details.interests },
+      select: { about: true, interests: true },
+    });
+    return { about: updated.about ?? "", interests: updated.interests };
+  }
+  return changeStore((store) => {
+    const user = store.users.find((item) => item.id === userId);
+    if (!user) throw new ServiceError("NOT_FOUND", "Пользователь не найден.");
+    user.about = details.about;
+    user.interests = details.interests;
+    return details;
+  });
+}

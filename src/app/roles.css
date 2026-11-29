@@ -3787,3 +3787,22 @@ select[aria-invalid="true"] { border-color: #c0392b; }
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.profile-details {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+}
+.profile-details dt {
+  font-size: 12px;
+  opacity: 0.7;
+  margin-bottom: 4px;
+}
+.profile-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.profile-form textarea {
+  width: 100%;
+  resize: vertical;
+}
