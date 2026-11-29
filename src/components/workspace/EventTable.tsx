@@ -1,18 +1,71 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { Event } from "@/lib/validators/event";
 import { datePart } from "@/lib/event-design";
 import { statusLabels } from "@/lib/status";
 import Icon from "@/components/ui/Icon";
-export default function EventTable({ events }: { events: Event[] }) {
-  const [query, setQuery] = useState("");
-  const [status, setStatus] = useState("all");
+const PERIODS = [
+  { value: "all", label: "Все даты" },
+  { value: "upcoming", label: "Предстоящие" },
+  { value: "week", label: "Ближайшие 7 дней" },
+  { value: "month", label: "Этот месяц" },
+  { value: "past", label: "Прошедшие" },
+] as const;
+type Period = (typeof PERIODS)[number]["value"];
+const isPeriod = (value?: string): value is Period =>
+  PERIODS.some((item) => item.value === value);
+
+export type EventTableInitial = { q?: string; status?: string; period?: string };
+
+function matchesPeriod(event: Event, period: Period, now: Date) {
+  if (period === "all") return true;
+  const start = new Date(event.startsAt);
+  const end = new Date(event.endsAt);
+  if (period === "past") return end < now;
+  if (period === "upcoming") return end >= now;
+  if (period === "week")
+    return start >= now && start.getTime() < now.getTime() + 7 * 86400000;
+  const month = (value: Date) =>
+    datePart(value.toISOString(), { month: "numeric", year: "numeric" });
+  return month(start) === month(now);
+}
+
+export default function EventTable({
+  events,
+  now,
+  initial = {},
+}: {
+  events: Event[];
+  now: string;
+  initial?: EventTableInitial;
+}) {
+  const [query, setQuery] = useState(initial.q ?? "");
+  const [status, setStatus] = useState(
+    initial.status && initial.status in statusLabels ? initial.status : "all",
+  );
+  const [period, setPeriod] = useState<Period>(
+    isPeriod(initial.period) ? initial.period : "all",
+  );
+  const nowDate = new Date(now);
   const filtered = events.filter(
     (e) =>
       (status === "all" || e.status === status) &&
-      e.title.toLowerCase().includes(query.toLowerCase()),
+      matchesPeriod(e, period, nowDate) &&
+      e.title.toLowerCase().includes(query.trim().toLowerCase()),
   );
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (query.trim()) params.set("q", query.trim());
+    if (status !== "all") params.set("status", status);
+    if (period !== "all") params.set("period", period);
+    const qs = params.toString();
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`,
+    );
+  }, [query, status, period]);
   return (
     <section className="workspace-panel">
       <div className="table-filters">
@@ -38,6 +91,17 @@ export default function EventTable({ events }: { events: Event[] }) {
                 {label}
               </option>
             ))}
+        </select>
+        <select
+          aria-label="Период"
+          value={period}
+          onChange={(e) => setPeriod(e.target.value as Period)}
+        >
+          {PERIODS.map((item) => (
+            <option key={item.value} value={item.value}>
+              {item.label}
+            </option>
+          ))}
         </select>
       </div>
       <div className="workspace-table-wrap">

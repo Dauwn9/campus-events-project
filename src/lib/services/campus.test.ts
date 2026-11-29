@@ -381,7 +381,7 @@ test("QR: успешный вход, повтор без двойного пос
   );
   assert.throws(
     () => checkInParticipant(org, event.id, registration.qrToken + "x"),
-    /не найдена/,
+    /не распознан/,
   );
   const other = published(200);
   const otherReg = registerStudent(student, other.id);
@@ -430,11 +430,12 @@ test("20 случайных QR-билетов декодируются обра�
 test("Профиль, избранное, роли и блокировка сохраняются в демо-сервисе", () => {
   const actor = second;
   updateStudentProfile(actor, {
-    name: "Новое имя",
+    firstName: "Новое",
+    lastName: "Имя",
   });
   assert.equal(
     readStore().users.find((u) => u.id === actor.id)?.name,
-    "Новое имя",
+    "Новое Имя",
   );
   changeStore((store) => {
     const user = store.users.find((item) => item.id === actor.id);
@@ -443,7 +444,8 @@ test("Профиль, избранное, роли и блокировка со�
     user.school = "Инженерная школа";
   });
   const forgedProfileInput = {
-    name: "Новое имя",
+    firstName: "Новое",
+    lastName: "Имя",
     currentPassword: "",
     password: "",
     passwordConfirmation: "",
@@ -576,4 +578,4 @@ test("Общий список API показывает только опубли
   assert.equal(firstPage.items.length, 1);
   assert.equal(firstPage.total, all.total);
   assert.equal(firstPage.limit, 1);
-});
+});

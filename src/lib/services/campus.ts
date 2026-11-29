@@ -17,6 +17,8 @@ import {
 import { ServiceError } from "./errors";
 import { profileInputSchema } from "@/lib/validators/profile";
 import { studentGroupSchema } from "@/lib/validators/student-group";
+import { schoolForGroup } from "@/lib/academic-groups";
+import { joinFullName } from "@/lib/account-status";
 import {
   eventInputSchema,
   type Event,
@@ -613,7 +615,10 @@ export function checkInParticipant(
       (r) => r.shortCode === code.toUpperCase() || r.qrToken === code,
     );
     if (!registration)
-      throw new ServiceError("NOT_FOUND", "Запись не найдена.");
+      throw new ServiceError(
+        "NOT_FOUND",
+        code.includes(".") ? "Код не распознан." : "Запись не найдена.",
+      );
     if (registration.eventId !== eventId || registration.status !== "CONFIRMED")
       throw new ServiceError("NOT_FOUND", "Запись не найдена на это событие.");
     const participant = store.users.find((u) => u.id === registration.userId)!;
@@ -764,7 +769,8 @@ export function updateCampusUser(
 export function updateStudentProfile(
   actor: Actor,
   input: {
-    name: string;
+    firstName: string;
+    lastName: string;
     currentPassword?: string;
     password?: string;
     passwordConfirmation?: string;
@@ -773,7 +779,8 @@ export function updateStudentProfile(
   return changeStore((store) => {
     const user = assertRole(actor, ["STUDENT"], store);
     const parsed = profileInputSchema.parse({
-      name: input.name,
+      firstName: input.firstName,
+      lastName: input.lastName,
       currentPassword: input.currentPassword ?? "",
       password: input.password ?? "",
       passwordConfirmation: input.passwordConfirmation ?? "",
@@ -783,7 +790,7 @@ export function updateStudentProfile(
         throw new ServiceError("UNAUTHORIZED", "Текущий пароль неверен.");
       user.passwordHash = hashPassword(parsed.password);
     }
-    user.name = parsed.name;
+    user.name = joinFullName(parsed.firstName, parsed.lastName);
     for (const comment of store.comments.filter((c) => c.userId === user.id))
       comment.userName = user.name;
   });
@@ -800,6 +807,7 @@ export function updateStudentGroup(actor: Actor, id: string, group: unknown) {
       );
     }
     user.group = studentGroupSchema.parse(group);
+    user.school = schoolForGroup(user.group) ?? user.school;
     return { id: user.id, group: user.group };
   });
 }

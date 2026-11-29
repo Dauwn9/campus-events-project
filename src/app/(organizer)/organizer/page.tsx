@@ -5,7 +5,12 @@ import { getOrganizerCheckInCount } from "@/lib/services/organizer";
 import { PageHeading, Stats } from "@/components/workspace/WorkspaceUI";
 import EventTable from "@/components/workspace/EventTable";
 import Icon from "@/components/ui/Icon";
-export default async function OrganizerPage() {
+export default async function OrganizerPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; status?: string; period?: string }>;
+}) {
+  const params = await searchParams;
   const user = await requireRole("ORGANIZER");
   const [events, visits] = await Promise.all([
     getEvents({ organizerId: user.id }),
@@ -37,7 +42,11 @@ export default async function OrganizerPage() {
           { label: "Подтверждённых входов", value: visits },
         ]}
       />
-      <EventTable events={events} />
+      <EventTable
+        events={events}
+        now={new Date().toISOString()}
+        initial={{ q: params.q, status: params.status, period: params.period }}
+      />
       <div className="workspace-tip">
         <Icon name="spark" size={22} />
         <div>

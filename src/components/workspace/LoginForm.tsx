@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useState } from "react";
 import { loginAction, type LoginState } from "@/app/campus-actions";
 import Icon from "@/components/ui/Icon";
 import AuthPasswordInput from "./AuthPasswordInput";
@@ -20,12 +20,10 @@ export default function LoginForm({ notice }: { notice?: string }) {
     loginAction,
     {},
   );
-  const [blockedOpen, setBlockedOpen] = useState(false);
-
-  // Каждый новый ответ «заблокирован» снова открывает окно.
-  useEffect(() => {
-    if (state.blocked) setBlockedOpen(true);
-  }, [state]);
+  // Каждый новый ответ «заблокирован» снова открывает окно:
+  // запоминаем, какой именно ответ пользователь закрыл.
+  const [closedState, setClosedState] = useState<LoginState | null>(null);
+  const blockedOpen = closedState !== state;
 
   if (state.deleted) {
     return (
@@ -125,7 +123,7 @@ export default function LoginForm({ notice }: { notice?: string }) {
       {state.blocked && blockedOpen && (
         <BlockedAccountModal
           until={state.blocked.until}
-          onClose={() => setBlockedOpen(false)}
+          onClose={() => setClosedState(state)}
         />
       )}
     </>

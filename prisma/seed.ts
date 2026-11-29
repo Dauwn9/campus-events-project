@@ -6,6 +6,8 @@ import {
   RegistrationStatus,
 } from "../src/generated/prisma/client";
 import { getPrisma } from "../src/lib/prisma";
+import { fillMissingQrTokens } from "./qr-tokens";
+import { schoolForGroup } from "../src/lib/academic-groups";
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
@@ -100,13 +102,19 @@ async function main() {
         emailVerified: true,
         ...(input.priorityStatus ? { priorityStatus: input.priorityStatus } : {}),
         ...(input.attendedCount !== undefined
-          ? { attendedCount: input.attendedCount }
+          ? {
+              attendedCount: input.attendedCount,
+              priorityVisits: input.attendedCount,
+            }
           : {}),
         ...(input.noShowCount !== undefined
           ? { noShowCount: input.noShowCount }
           : {}),
-        ...(input.group ? { group: input.group } : {}),
-        ...(input.school ? { school: input.school } : {}),
+        // Высшая школа студента определяется по группе из справочника.
+        ...(input.group
+          ? { group: input.group, school: schoolForGroup(input.group) }
+          : {}),
+        ...(!input.group && input.school ? { school: input.school } : {}),
       },
     });
   };
@@ -158,11 +166,13 @@ async function main() {
     name: "Нуржан",
     email: "student4@campus.kz",
     role: Role.STUDENT,
+    group: "BA-24-1",
   });
   const student5 = await createSeedUser({
     name: "Даурен",
     email: "student5@campus.kz",
     role: Role.STUDENT,
+    group: "LAW-25-2",
   });
 
   // --- прошедшие события (история посещений, «Прошло» в интерфейсе) ---
@@ -369,8 +379,8 @@ async function main() {
   });
 
   // --- регистрации ---
-  // qrToken у подтверждённых записей добавим на этапе 5,
-  // когда появится общий генератор токенов (подпись HMAC).
+  // qrToken подтверждённым записям выдаётся ниже, после createMany:
+  // токену нужен id записи (подпись HMAC, см. src/lib/services/tickets.ts).
   await prisma.registration.createMany({
     data: [
       // посещения прошедших событий
@@ -439,6 +449,7 @@ async function main() {
       },
     ],
   });
+  await fillMissingQrTokens(prisma);
 
   // --- приоритетный список организатора и волонтёры-сканеры ---
   await prisma.eventPriorityMember.create({
@@ -488,6 +499,17 @@ async function main() {
         eventId: fullEvent.id,
       },
     ],
+  });
+
+  // Неявки по прошедшим событиям уже заданы в noShowCount выше —
+  // помечаем их учтёнными, чтобы подсчёт неявок не засчитал их второй раз.
+  await prisma.registration.updateMany({
+    where: {
+      status: "CONFIRMED",
+      checkedInAt: null,
+      event: { endsAt: { lt: new Date() } },
+    },
+    data: { noShowAt: new Date() },
   });
 
   const [users, events, registrations] = await Promise.all([

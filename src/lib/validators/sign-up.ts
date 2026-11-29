@@ -26,6 +26,7 @@ export const signUpInputSchema = z
     group: z
       .string()
       .trim()
+      .toUpperCase()
       .min(1, "Выберите учебную группу.")
       .refine((group) => Boolean(schoolForGroup(group)), "Выберите группу из списка."),
     password: passwordSchema,

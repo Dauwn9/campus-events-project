@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { getStudentGroups, schoolForGroup } from "@/lib/student-groups";
+import { getStudentGroupsBySchool, schoolForGroup } from "@/lib/student-groups";
 
 /**
  * Выбор учебной группы из списка. Высшая школа подставляется сама
@@ -24,10 +24,14 @@ export default function GroupSchoolSelect() {
           <option value="" disabled>
             Выберите группу
           </option>
-          {getStudentGroups().map((option) => (
-            <option key={option.group} value={option.group}>
-              {option.group}
-            </option>
+          {getStudentGroupsBySchool().map(({ school: name, groups }) => (
+            <optgroup key={name} label={name}>
+              {groups.map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
       </label>

@@ -15,6 +15,40 @@ import {
   type EventInput,
 } from "@/lib/validators/event";
 import type { EventListQuery } from "@/lib/validators/event-query";
+import { changedFields, writeAudit, type AuditChange } from "./audit";
+
+/** Поля события, изменения которых попадают в «Историю изменений». */
+const AUDITED_EVENT_FIELDS = [
+  "title",
+  "description",
+  "location",
+  "startsAt",
+  "endsAt",
+  "capacity",
+  "categoryId",
+  "registrationOpensAt",
+  "priorityWindowHours",
+  "status",
+  "rejectionReason",
+] as const;
+
+function auditEvent(
+  db: Parameters<typeof writeAudit>[0],
+  actor: Actor,
+  event: { id: string; title: string },
+  changes: AuditChange[],
+) {
+  return writeAudit(
+    db,
+    actor,
+    {
+      entityType: "EVENT",
+      entityId: event.id,
+      entityLabel: `${event.title} (${event.id})`,
+    },
+    changes,
+  );
+}
 
 export type EventFilters = {
   categoryId?: string;
@@ -247,6 +281,12 @@ export async function saveEvent(
         data: { ...data, organizerId: actor.id },
         include: eventInclude,
       });
+      await auditEvent(
+        transaction,
+        actor,
+        created,
+        changedFields(null, created, AUDITED_EVENT_FIELDS),
+      );
       return toEvent(created);
     }
 
@@ -277,6 +317,12 @@ export async function saveEvent(
       data,
       include: eventInclude,
     });
+    await auditEvent(
+      transaction,
+      actor,
+      updated,
+      changedFields(previous, updated, AUDITED_EVENT_FIELDS),
+    );
     return toEvent(updated);
   });
 }
@@ -314,6 +360,12 @@ export async function changeEvent(
         data: { status: "PENDING", rejectionReason: null },
         include: eventInclude,
       });
+      await auditEvent(
+        transaction,
+        actor,
+        updated,
+        changedFields(event, updated, ["status", "rejectionReason"]),
+      );
       return toEvent(updated);
     }
 
@@ -327,6 +379,9 @@ export async function changeEvent(
           "Есть участники. Отмените событие, чтобы сохранить их историю.",
         );
       await transaction.event.delete({ where: { id } });
+      await auditEvent(transaction, actor, event, [
+        { field: "deleted", oldValue: event.title, newValue: "Удалено" },
+      ]);
       return null;
     }
 
@@ -342,6 +397,12 @@ export async function changeEvent(
       data: { status: "CANCELLED" },
       include: eventInclude,
     });
+    await auditEvent(
+      transaction,
+      actor,
+      updated,
+      changedFields(event, updated, ["status"]),
+    );
     return toEvent(updated);
   });
 }
@@ -362,6 +423,9 @@ export async function archiveEvent(actor: Actor, id: string) {
     data: { archivedAt: new Date() },
     include: eventInclude,
   });
+  await auditEvent(getPrisma(), actor, updated, [
+    { field: "archivedAt", oldValue: null, newValue: updated.archivedAt },
+  ]);
   return toEvent(updated);
 }
 
@@ -385,6 +449,9 @@ export async function restoreEvent(actor: Actor, id: string) {
     data: { archivedAt: null },
     include: eventInclude,
   });
+  await auditEvent(getPrisma(), actor, updated, [
+    { field: "archivedAt", oldValue: event.archivedAt, newValue: null },
+  ]);
   return toEvent(updated);
 }
 

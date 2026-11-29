@@ -11,11 +11,11 @@ import {
   changeProfilePassword,
   updateProfileName,
 } from "@/lib/profile";
+import { checkInParticipant } from "@/lib/services/organizer";
 import {
-  registerStudent,
-  cancelStudentRegistration,
-  checkInParticipant,
-} from "@/lib/services/campus";
+  cancelRegistration,
+  registerForEvent,
+} from "@/lib/services/registrations";
 import {
   archiveEvent,
   changeEvent,
@@ -26,7 +26,11 @@ import {
 import { toggleFavorite } from "@/lib/services/favorites";
 import { deleteCommentForUser } from "@/lib/services/comments";
 import { ServiceError } from "@/lib/services/errors";
-import { moderateEvent, updateAdminUser } from "@/lib/services/admin";
+import {
+  moderateEvent,
+  updateAdminUser,
+  updateStudentGroupByAdmin,
+} from "@/lib/services/admin";
 import { encodeEventCover, EventCoverError } from "@/lib/event-cover";
 import {
   passwordChangeInputSchema,
@@ -38,6 +42,8 @@ import { signUpInputSchema } from "@/lib/validators/sign-up";
 import { deleteAccountInputSchema } from "@/lib/validators/profile";
 import { checkLoginAccess, deleteOwnAccount } from "@/lib/account-access";
 import { joinFullName } from "@/lib/account-status";
+import { setProfilePrivacy } from "@/lib/services/users";
+import { passwordSchema } from "@/lib/validators/password";
 
 export type ActionState = {
   error?: string;
@@ -248,9 +254,9 @@ export async function registerAction(
   _state: ActionState,
   _form: FormData,
 ): Promise<ActionState> {
-  const user = await requireRole("STUDENT");
+  await requireRole("STUDENT");
   try {
-    const result = registerStudent(user, id);
+    const result = await registerForEvent(id);
     refresh();
     return {
       message:
@@ -267,9 +273,9 @@ export async function cancelRegistrationAction(
   _state: ActionState,
   _form: FormData,
 ): Promise<ActionState> {
-  const user = await requireRole("STUDENT");
+  await requireRole("STUDENT");
   try {
-    cancelStudentRegistration(user, id);
+    await cancelRegistration(id);
     refresh();
     return { message: "Регистрация отменена. Место освобождено." };
   } catch (error) {
@@ -300,7 +306,7 @@ export async function checkInAction(
 ): Promise<CheckInState> {
   const actor = await requireAnyRole("ORGANIZER", "ADMIN");
   try {
-    const result = checkInParticipant(
+    const result = await checkInParticipant(
       actor,
       text(form, "eventId"),
       text(form, "code"),
@@ -348,31 +354,20 @@ export async function updateStudentGroupAction(
   _state: ActionState,
   form: FormData,
 ): Promise<ActionState> {
-  await requireRole("ADMIN");
+  const admin = await requireRole("ADMIN");
   try {
     const targetId = z.string().min(1).max(128).parse(id);
     const groupValue = form.get("group");
     const group = studentGroupSchema.parse(
       typeof groupValue === "string" ? groupValue : "",
     );
-    const prisma = getPrisma();
-    const updated = await prisma.user.updateMany({
-      where: { id: targetId, role: "STUDENT" },
-      data: { group },
-    });
-    if (updated.count === 0) {
-      const user = await prisma.user.findUnique({
-        where: { id: targetId },
-        select: { id: true },
-      });
-      if (!user) throw new ServiceError("NOT_FOUND", "Пользователь не найден.");
-      throw new ServiceError(
-        "FORBIDDEN",
-        "Учебную группу можно изменить только студенту.",
-      );
-    }
+    const { school } = await updateStudentGroupByAdmin(admin, targetId, group);
     refresh();
-    return { message: "Учебная группа сохранена." };
+    return {
+      message: school
+        ? `Учебная группа сохранена. Высшая школа: ${school}.`
+        : "Учебная группа сохранена.",
+    };
   } catch (error) {
     return errorState(error);
   }
@@ -394,6 +389,24 @@ export async function updateProfileNameAction(
     if (error instanceof z.ZodError) {
       return { fieldErrors: profileFieldErrors(error) };
     }
+    return errorState(error);
+  }
+}
+export async function updateProfilePrivacyAction(
+  _state: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  const user = await requireAnyRole("STUDENT", "ORGANIZER", "ADMIN");
+  try {
+    const isPrivate = form.get("profilePrivate") === "on";
+    await setProfilePrivacy(user.id, isPrivate);
+    refresh();
+    return {
+      message: isPrivate
+        ? "Профиль закрыт: другие видят только ваше имя."
+        : "Профиль открыт для других пользователей.",
+    };
+  } catch (error) {
     return errorState(error);
   }
 }
