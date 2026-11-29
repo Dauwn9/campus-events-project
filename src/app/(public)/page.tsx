@@ -3,7 +3,7 @@ import { getEvents } from "@/lib/services/events";
 import EventDiscovery from "@/components/events/EventDiscovery";
 import ErrorState from "@/components/ui/ErrorState";
 
-type SearchParams = { category?: string; q?: string; period?: string; from?: string; to?: string; page?: string };
+type SearchParams = { category?: string; q?: string; period?: string; from?: string; to?: string; free?: string; sort?: string; page?: string };
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const params = await searchParams;
@@ -36,6 +36,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         period: params.period === "week" || params.period === "month" ? params.period : undefined,
         from: params.from,
         to: params.to,
+        free: params.free === "1",
+        sort: params.sort,
         page: Number.parseInt(params.page ?? "1", 10) || 1,
       }}
     />
