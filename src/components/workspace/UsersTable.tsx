@@ -13,6 +13,7 @@ import {
   formatBanRemaining,
   type BanTimeFilter,
 } from "@/lib/admin-filters";
+import { SCHOOLS, groupsBySchool, isKnownGroup } from "@/lib/academic-groups";
 type Row = {
   id: string;
   name: string;
@@ -21,7 +22,11 @@ type Row = {
   blocked: boolean;
   blockedUntil: string | null;
   group: string;
+  school: string;
+  priorityStatus: string;
+  noShowCount: number;
 };
+const groupOptions = groupsBySchool();
 const roleLabels: Record<string, string> = {
   STUDENT: "Студент",
   ORGANIZER: "Организатор",
@@ -62,8 +67,18 @@ function UserRow({
           <span>{user.email}</span>
           <small>
             Роль: {roleLabels[user.role] ?? user.role} ·{" "}
-            {user.group || "Сотрудник / организатор"}
+            {user.role === "STUDENT"
+              ? [user.group || "Группа не указана", user.school]
+                  .filter(Boolean)
+                  .join(" · ")
+              : "Сотрудник / организатор"}
           </small>
+          {user.role === "STUDENT" && (
+            <small>
+              {user.priorityStatus === "ACTIVE" ? "Активный" : "Обычный статус"}
+              {user.noShowCount > 0 && ` · неявок: ${user.noShowCount}`}
+            </small>
+          )}
           {banRemaining && (
             <small className="user-ban-countdown">
               До разблокировки: {banRemaining}
@@ -137,13 +152,28 @@ function UserRow({
         >
           <div className="student-group-editor">
             <label htmlFor={`student-group-${user.id}`}>Учебная группа</label>
-            <input
+            <select
               key={user.group}
               id={`student-group-${user.id}`}
               name="group"
               defaultValue={user.group}
-              maxLength={40}
-            />
+            >
+              <option value="">Без группы</option>
+              {user.group && !isKnownGroup(user.group) && (
+                <option value={user.group} disabled>
+                  {user.group} (нет в списке)
+                </option>
+              )}
+              {groupOptions.map((school) => (
+                <optgroup key={school.school} label={school.school}>
+                  {school.groups.map((group) => (
+                    <option key={group} value={group}>
+                      {group}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
             <button
               className="workspace-button secondary"
               aria-label={`Сохранить учебную группу пользователя ${user.email}`}
@@ -168,6 +198,8 @@ export default function UsersTable({
   const [query, setQuery] = useState("");
   const [role, setRole] = useState("all");
   const [banTime, setBanTime] = useState<BanTimeFilter>("all");
+  const [school, setSchool] = useState("all");
+  const [status, setStatus] = useState("all");
   const [page, setPage] = useState(0);
   useEffect(() => {
     const updateTime = () => setNow(Date.now());
@@ -179,6 +211,10 @@ export default function UsersTable({
   const filtered = users.filter(
     (u) =>
       (role === "all" || u.role === role) &&
+      (school === "all" || u.school === school) &&
+      (status === "all" ||
+        (status === "active" && u.priorityStatus === "ACTIVE") ||
+        (status === "no-shows" && u.noShowCount > 0)) &&
       (now === null
         ? banTime === "all"
         : filterUsersByBanTime(u, banTime, now)) &&
@@ -228,6 +264,33 @@ export default function UsersTable({
           <option value="within-week">От 1 до 7 дней</option>
           <option value="over-week">Более 7 дней</option>
           <option value="permanent">Без срока</option>
+        </select>
+        <select
+          aria-label="Высшая школа"
+          value={school}
+          onChange={(e) => {
+            setSchool(e.target.value);
+            setPage(0);
+          }}
+        >
+          <option value="all">Все высшие школы</option>
+          {SCHOOLS.map((item) => (
+            <option key={item.id} value={item.name}>
+              {item.name}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Статус студента"
+          value={status}
+          onChange={(e) => {
+            setStatus(e.target.value);
+            setPage(0);
+          }}
+        >
+          <option value="all">Любой статус</option>
+          <option value="active">Активные</option>
+          <option value="no-shows">Есть неявки</option>
         </select>
       </div>
       <div

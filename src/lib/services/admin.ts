@@ -3,6 +3,7 @@ import { readStore, type CampusAuditEntry } from "./demo-store";
 import {
   changeEventStatus,
   recordCampusUserAudit,
+  updateStudentGroup,
 } from "./campus";
 import type { Event } from "@/lib/validators/event";
 import { getPrisma } from "@/lib/prisma";
@@ -10,6 +11,9 @@ import { ServiceError, USE_MOCKS } from "./errors";
 import { getArchivedEvents } from "./events";
 import { z } from "zod";
 import { toAppRole, type Role } from "@/lib/roles";
+import { listAuditEntries, writeAudit } from "./audit";
+import { buildAttendanceStats, type AttendanceStats } from "@/lib/admin-stats";
+import { isKnownGroup, schoolForGroup } from "@/lib/academic-groups";
 
 const adminUserUpdateSchema = z
   .object({
@@ -159,6 +163,29 @@ export async function moderateEvent(
       "Это событие уже обработано.",
     );
   }
+  const moderated = await getPrisma().event.findUnique({
+    where: { id: eventId },
+    select: { title: true },
+  });
+  await writeAudit(
+    getPrisma(),
+    actor,
+    {
+      entityType: "EVENT",
+      entityId: eventId,
+      entityLabel: `${moderated?.title ?? eventId} (${eventId})`,
+    },
+    [
+      {
+        field: "status",
+        oldValue: "PENDING",
+        newValue: decision === "approve" ? "PUBLISHED" : "REJECTED",
+      },
+      ...(decision === "reject"
+        ? [{ field: "rejectionReason", oldValue: null, newValue: reason.trim() }]
+        : []),
+    ],
+  );
   return {
     id: eventId,
     status: decision === "approve" ? ("PUBLISHED" as const) : ("REJECTED" as const),
@@ -176,14 +203,18 @@ export async function getAdminUsers() {
       email: true,
       role: true,
       group: true,
+      school: true,
       blocked: true,
       blockedUntil: true,
+      priorityStatus: true,
+      noShowCount: true,
     },
   });
   return users.map((user) => ({
     ...user,
     role: toAppRole(user.role),
     group: user.group ?? "",
+    school: user.school ?? "",
     blocked: isDatabaseUserBlocked(user),
     blockedUntil: user.blockedUntil?.toISOString() ?? null,
   }));
@@ -262,6 +293,34 @@ export async function updateAdminUser(actor: {
           blockedUntil: true,
         },
       });
+      const nowBlocked = isDatabaseUserBlocked(user);
+      if (!USE_MOCKS)
+        await writeAudit(
+          transaction,
+          actor,
+          {
+            entityType: "USER",
+            entityId: user.id,
+            entityLabel: `${user.name} (${user.email})`,
+          },
+          [
+            ...(current.role !== user.role
+              ? [{ field: "role", oldValue: current.role, newValue: user.role }]
+              : []),
+            ...(wasBlocked !== nowBlocked
+              ? [{ field: "blocked", oldValue: wasBlocked, newValue: nowBlocked }]
+              : []),
+            ...(current.blockedUntil?.getTime() !== user.blockedUntil?.getTime()
+              ? [
+                  {
+                    field: "blockedUntil",
+                    oldValue: current.blockedUntil,
+                    newValue: user.blockedUntil,
+                  },
+                ]
+              : []),
+          ],
+        );
       return {
         user,
         previousRole: current.role,
@@ -276,8 +335,7 @@ export async function updateAdminUser(actor: {
     { isolationLevel: "Serializable" },
   );
 
-  // Журнал изменений пока есть только в демо-хранилище (см. getAdminAuditLog);
-  // в режиме базы его запись упала бы уже после сохранения роли.
+  // В режиме базы журнал записан в транзакции выше.
   if (USE_MOCKS) recordCampusUserAudit(actor, updated.user, [
     ...(updated.roleChanged
       ? [
@@ -319,9 +377,7 @@ export async function updateAdminUser(actor: {
 
 export async function getAdminAuditLog(): Promise<Array<CampusAuditEntry & { actorRole?: string | null }>> {
   await requireRole("ADMIN");
-  // Журнал изменений пока хранится только в демо-хранилище: таблица
-  // для него появится отдельной миграцией. В режиме базы журнал пуст.
-  if (!USE_MOCKS) return [];
+  if (!USE_MOCKS) return listAuditEntries();
   const store = readStore();
   return store.auditLog.slice(-200).reverse().map((entry) => ({
     ...entry,
@@ -434,4 +490,104 @@ export async function getAdminOverview() {
         registeredCount,
       })),
   };
+}
+
+/** Статистика посещаемости, неявок, категорий и записей по неделям. */
+export async function getAdminAttendanceStats(): Promise<AttendanceStats> {
+  await requireRole("ADMIN");
+  if (!USE_MOCKS) {
+    const prisma = getPrisma();
+    const [events, categories, registrations, activeStudents] =
+      await Promise.all([
+        prisma.event.findMany({
+          where: { archivedAt: null, status: { in: ["PUBLISHED", "FINISHED"] } },
+          select: { id: true, title: true, categoryId: true, endsAt: true },
+        }),
+        prisma.category.findMany({ select: { id: true, name: true } }),
+        prisma.registration.findMany({
+          where: { event: { archivedAt: null, status: { in: ["PUBLISHED", "FINISHED"] } } },
+          select: { eventId: true, status: true, createdAt: true, checkedInAt: true },
+        }),
+        prisma.user.count({ where: { role: "STUDENT", priorityStatus: "ACTIVE" } }),
+      ]);
+    return buildAttendanceStats({
+      events: events.map((event) => ({ ...event, endsAt: event.endsAt.toISOString() })),
+      categories,
+      registrations: registrations.map((registration) => ({
+        ...registration,
+        createdAt: registration.createdAt.toISOString(),
+        checkedInAt: registration.checkedInAt?.toISOString() ?? null,
+      })),
+      activeStudents,
+    });
+  }
+  const store = readStore();
+  const events = store.events.filter(
+    (event) => isActiveEvent(event) && ["PUBLISHED", "FINISHED"].includes(event.status),
+  );
+  return buildAttendanceStats({
+    events,
+    categories: store.categories,
+    registrations: store.registrations.map((registration) => ({
+      ...registration,
+      checkedInAt: registration.checkedInAt ?? null,
+    })),
+    activeStudents: store.users.filter(
+      (user) => user.role === "STUDENT" && user.priorityStatus === "ACTIVE",
+    ).length,
+  });
+}
+
+/**
+ * Админ меняет учебную группу студента. Группа — из справочника
+ * (`src/lib/academic-groups.ts`), высшая школа подставляется по группе.
+ * Пустая строка снимает группу.
+ */
+export async function updateStudentGroupByAdmin(
+  actor: { id: string; name: string; role: Role },
+  id: string,
+  rawGroup: string,
+) {
+  const group = rawGroup.trim().toUpperCase();
+  if (group && !isKnownGroup(group))
+    throw new ServiceError("FORBIDDEN", "Выберите группу из списка.");
+  const school = group ? schoolForGroup(group) : null;
+  if (USE_MOCKS) {
+    updateStudentGroup(actor, id, group);
+    return { group, school };
+  }
+  return getPrisma().$transaction(async (transaction) => {
+    const current = await transaction.user.findUnique({
+      where: { id },
+      select: { id: true, name: true, email: true, role: true, group: true, school: true },
+    });
+    if (!current) throw new ServiceError("NOT_FOUND", "Пользователь не найден.");
+    if (current.role !== "STUDENT")
+      throw new ServiceError(
+        "FORBIDDEN",
+        "Учебную группу можно изменить только студенту.",
+      );
+    await transaction.user.update({
+      where: { id },
+      data: { group: group || null, school },
+    });
+    await writeAudit(
+      transaction,
+      actor,
+      {
+        entityType: "USER",
+        entityId: current.id,
+        entityLabel: `${current.name} (${current.email})`,
+      },
+      [
+        ...(current.group !== (group || null)
+          ? [{ field: "group", oldValue: current.group, newValue: group }]
+          : []),
+        ...(current.school !== school
+          ? [{ field: "school", oldValue: current.school, newValue: school }]
+          : []),
+      ],
+    );
+    return { group, school };
+  });
 }

@@ -26,7 +26,11 @@ import {
 import { toggleFavorite } from "@/lib/services/favorites";
 import { deleteCommentForUser } from "@/lib/services/comments";
 import { ServiceError } from "@/lib/services/errors";
-import { moderateEvent, updateAdminUser } from "@/lib/services/admin";
+import {
+  moderateEvent,
+  updateAdminUser,
+  updateStudentGroupByAdmin,
+} from "@/lib/services/admin";
 import { encodeEventCover, EventCoverError } from "@/lib/event-cover";
 import {
   passwordChangeInputSchema,
@@ -339,31 +343,20 @@ export async function updateStudentGroupAction(
   _state: ActionState,
   form: FormData,
 ): Promise<ActionState> {
-  await requireRole("ADMIN");
+  const admin = await requireRole("ADMIN");
   try {
     const targetId = z.string().min(1).max(128).parse(id);
     const groupValue = form.get("group");
     const group = studentGroupSchema.parse(
       typeof groupValue === "string" ? groupValue : "",
     );
-    const prisma = getPrisma();
-    const updated = await prisma.user.updateMany({
-      where: { id: targetId, role: "STUDENT" },
-      data: { group },
-    });
-    if (updated.count === 0) {
-      const user = await prisma.user.findUnique({
-        where: { id: targetId },
-        select: { id: true },
-      });
-      if (!user) throw new ServiceError("NOT_FOUND", "Пользователь не найден.");
-      throw new ServiceError(
-        "FORBIDDEN",
-        "Учебную группу можно изменить только студенту.",
-      );
-    }
+    const { school } = await updateStudentGroupByAdmin(admin, targetId, group);
     refresh();
-    return { message: "Учебная группа сохранена." };
+    return {
+      message: school
+        ? `Учебная группа сохранена. Высшая школа: ${school}.`
+        : "Учебная группа сохранена.",
+    };
   } catch (error) {
     return errorState(error);
   }

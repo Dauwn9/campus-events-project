@@ -63,6 +63,9 @@ model User {
   priorityStatus PriorityStatus @default(STANDARD)
   attendedCount  Int            @default(0)
   noShowCount    Int            @default(0)
+  // Посещения с последнего сброса статуса: 3 → ACTIVE, 2 неявки обнуляют.
+  // attendedCount — посещения за всё время, он не сбрасывается.
+  priorityVisits Int            @default(0)
   // Закрытый профиль: другие видят только имя (сам пользователь и админ — всё).
   profilePrivate Boolean        @default(false)
 
@@ -203,6 +206,9 @@ model Registration {
   checkedInAt   DateTime?
   checkedInById String?
   checkedInBy   User?     @relation("RegistrationCheckedInBy", fields: [checkedInById], references: [id], onDelete: SetNull)
+  // Когда неявка засчитана (запись CONFIRMED без входа после окончания события).
+  // Не null — повторно эту запись не считаем.
+  noShowAt      DateTime?
 
   @@unique([userId, eventId])
   @@index([eventId, status])
@@ -265,4 +271,33 @@ model Comment {
   createdAt DateTime @default(now())
 
   @@index([eventId, createdAt])
+}
+
+// ============================================================
+// Журнал изменений («История изменений» в админке)
+// Автор хранится строкой без внешнего ключа: запись журнала
+// переживает удаление аккаунта автора.
+// ============================================================
+
+enum AuditEntityType {
+  EVENT
+  USER
+  CATEGORY
+}
+
+model AuditLog {
+  id          String          @id @default(cuid())
+  occurredAt  DateTime        @default(now())
+  actorId     String?
+  actorName   String
+  actorRole   Role?
+  entityType  AuditEntityType
+  entityId    String
+  entityLabel String
+  field       String
+  oldValue    String          @db.Text
+  newValue    String          @db.Text
+
+  @@index([occurredAt])
+  @@index([entityType, entityId])
 }
