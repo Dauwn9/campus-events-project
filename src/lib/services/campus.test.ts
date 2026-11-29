@@ -381,7 +381,7 @@ test("QR: успешный вход, повтор без двойного пос
   );
   assert.throws(
     () => checkInParticipant(org, event.id, registration.qrToken + "x"),
-    /не найдена/,
+    /не распознан/,
   );
   const other = published(200);
   const otherReg = registerStudent(student, other.id);

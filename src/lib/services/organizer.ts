@@ -180,7 +180,8 @@ async function findRegistrationIdByCode(
 ): Promise<string> {
   if (code.includes(".")) {
     const id = verifyQrToken(code);
-    if (!id) throw new ServiceError("NOT_FOUND", "Запись не найдена.");
+    // Подпись не сошлась — это не наш билет, а не «нет записи».
+    if (!id) throw new ServiceError("NOT_FOUND", "Код не распознан.");
     return id;
   }
   const shortCode = code.toUpperCase();
