@@ -3664,3 +3664,126 @@ select[aria-invalid="true"] { border-color: #c0392b; }
 .admin-content .workspace-panel .form-success {
   color: #8be0b8;
 }
+
+/* ---- Обзор админки: посещаемость ---- */
+.admin-attendance {
+  margin-top: 22px;
+}
+.admin-attendance-heading {
+  margin-bottom: 12px;
+}
+.admin-attendance-heading h2 {
+  margin-top: 6px;
+  color: var(--dashboard-text);
+  font-size: 16px;
+  font-weight: 580;
+}
+.admin-attendance-note {
+  display: block;
+  margin-top: 6px;
+  color: var(--dashboard-muted);
+  font-size: 9px;
+  line-height: 1.4;
+}
+.admin-attendance-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 15px;
+}
+.admin-attendance-events {
+  grid-column: 1 / -1;
+}
+.admin-attendance-card-title {
+  margin-top: 6px;
+  color: var(--dashboard-text);
+  font-size: 14px;
+  font-weight: 560;
+}
+.admin-week-chart {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+  height: 170px;
+  margin-top: 16px;
+}
+.admin-week-column {
+  display: grid;
+  min-width: 0;
+  grid-template-rows: 16px minmax(0, 1fr) 16px;
+  justify-items: center;
+  gap: 4px;
+}
+.admin-week-value {
+  color: var(--dashboard-text);
+  font-size: 10px;
+  font-weight: 600;
+}
+.admin-week-track {
+  display: flex;
+  width: min(28px, 100%);
+  align-items: flex-end;
+  border-bottom: 1px solid var(--dashboard-border);
+}
+.admin-week-bar {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  border-radius: 4px 4px 0 0;
+  background: var(--dashboard-cyan);
+}
+.admin-week-column:hover .admin-week-bar {
+  background: #6fd6f2;
+}
+.admin-week-label {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--dashboard-muted);
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin-hbar-list {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+.admin-hbar-list li {
+  display: grid;
+  gap: 6px;
+}
+.admin-hbar-heading {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  color: #e0e6ef;
+  font-size: 12px;
+}
+.admin-hbar-heading > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin-hbar-heading a:hover {
+  color: var(--dashboard-cyan);
+}
+.admin-hbar-heading strong {
+  display: inline-flex;
+  flex: none;
+  align-items: baseline;
+  gap: 5px;
+  color: var(--dashboard-text);
+  font-weight: 650;
+}
+.admin-hbar-heading strong small,
+.admin-hbar-date {
+  color: var(--dashboard-muted);
+  font-size: 9px;
+  font-weight: 450;
+}
+@media (max-width: 900px) {
+  .admin-attendance-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

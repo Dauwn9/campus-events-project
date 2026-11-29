@@ -1,6 +1,12 @@
 import Link from "next/link";
 import Icon from "@/components/ui/Icon";
-import { getAdminModeration, getAdminOverview } from "@/lib/services/admin";
+import AttendanceStats from "@/components/admin/AttendanceStats";
+import {
+  getAdminAttendanceStats,
+  getAdminModeration,
+  getAdminOverview,
+} from "@/lib/services/admin";
+import { processNoShows } from "@/lib/services/attendance";
 
 const metrics = [
   {
@@ -34,9 +40,15 @@ const metrics = [
 ] as const;
 
 export default async function AdminOverviewPage() {
-  const [overview, moderation] = await Promise.all([
+  // Неявки по завершённым событиям досчитываются при открытии обзора
+  // (дополнительно к ночному Vercel Cron). Ошибка подсчёта не ломает страницу.
+  await processNoShows().catch((error) =>
+    console.error("Не удалось посчитать неявки", error),
+  );
+  const [overview, moderation, attendance] = await Promise.all([
     getAdminOverview(),
     getAdminModeration(),
+    getAdminAttendanceStats(),
   ]);
   const statusItems = [
     {
@@ -258,6 +270,8 @@ export default async function AdminOverviewPage() {
           </div>
         </article>
       </section>
+
+      <AttendanceStats stats={attendance} />
     </div>
   );
 }

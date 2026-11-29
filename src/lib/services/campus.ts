@@ -17,6 +17,7 @@ import {
 import { ServiceError } from "./errors";
 import { profileInputSchema } from "@/lib/validators/profile";
 import { studentGroupSchema } from "@/lib/validators/student-group";
+import { schoolForGroup } from "@/lib/academic-groups";
 import {
   eventInputSchema,
   type Event,
@@ -803,6 +804,7 @@ export function updateStudentGroup(actor: Actor, id: string, group: unknown) {
       );
     }
     user.group = studentGroupSchema.parse(group);
+    user.school = schoolForGroup(user.group) ?? user.school;
     return { id: user.id, group: user.group };
   });
 }

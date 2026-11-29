@@ -7,6 +7,25 @@ import {
 } from "@/lib/validators/category";
 import { ServiceError, USE_MOCKS } from "./errors";
 import { getPrisma } from "@/lib/prisma";
+import { writeAudit, type AuditChange } from "./audit";
+
+function auditCategory(
+  db: Parameters<typeof writeAudit>[0],
+  actor: { id: string; name: string; role: string },
+  category: { id: string; name: string },
+  changes: AuditChange[],
+) {
+  return writeAudit(
+    db,
+    actor,
+    {
+      entityType: "CATEGORY",
+      entityId: category.id,
+      entityLabel: `${category.name} (${category.id})`,
+    },
+    changes,
+  );
+}
 
 const cyrillicToLatin: Record<string, string> = {
   а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "e", ж: "zh",
@@ -96,6 +115,10 @@ export async function createCategory(input: CategoryInput) {
       const category = await getPrisma().category.create({
         data: { name: parsed.name, slug: parsed.slug },
       });
+      await auditCategory(getPrisma(), actor, category, [
+        { field: "name", oldValue: null, newValue: category.name },
+        { field: "slug", oldValue: null, newValue: category.slug },
+      ]);
       return toCategory(category);
     } catch (error) {
       if (isUniqueConstraintError(error)) {
@@ -165,6 +188,16 @@ export async function updateCategory(
           ...(parsed.slug ? { slug: parsed.slug } : {}),
         },
       });
+      await auditCategory(
+        getPrisma(),
+        actor,
+        updated,
+        (["name", "slug"] as const).flatMap((field) =>
+          category[field] !== updated[field]
+            ? [{ field, oldValue: category[field], newValue: updated[field] }]
+            : [],
+        ),
+      );
       return toCategory(updated);
     } catch (error) {
       if (isUniqueConstraintError(error)) {
@@ -257,12 +290,14 @@ export async function archiveCategory(id: string) {
           "Сначала архивируйте или перенесите события этой категории.",
         );
       }
-      return toCategory(
-        await transaction.category.update({
-          where: { id },
-          data: { archivedAt: new Date() },
-        }),
-      );
+      const archived = await transaction.category.update({
+        where: { id },
+        data: { archivedAt: new Date() },
+      });
+      await auditCategory(transaction, actor, archived, [
+        { field: "archivedAt", oldValue: null, newValue: archived.archivedAt },
+      ]);
+      return toCategory(archived);
     });
   }
   return changeStore((store) => {
@@ -304,12 +339,14 @@ export async function restoreCategory(id: string) {
         "Категория не находится в архиве.",
       );
     }
-    return toCategory(
-      await getPrisma().category.update({
-        where: { id },
-        data: { archivedAt: null },
-      }),
-    );
+    const restored = await getPrisma().category.update({
+      where: { id },
+      data: { archivedAt: null },
+    });
+    await auditCategory(getPrisma(), actor, restored, [
+      { field: "archivedAt", oldValue: category.archivedAt, newValue: null },
+    ]);
+    return toCategory(restored);
   }
   return changeStore((store) => {
     const category = store.categories.find((item) => item.id === id);

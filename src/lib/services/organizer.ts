@@ -308,13 +308,17 @@ export async function checkInParticipant(
 
     await transaction.user.update({
       where: { id: registration.userId },
-      data: { attendedCount: { increment: 1 } },
+      data: {
+        attendedCount: { increment: 1 },
+        priorityVisits: { increment: 1 },
+      },
     });
-    // После трёх посещений студент получает приоритетный статус.
+    // После трёх посещений с последнего сброса (см. attendance.ts)
+    // студент получает приоритетный статус.
     await transaction.user.updateMany({
       where: {
         id: registration.userId,
-        attendedCount: { gte: PRIORITY_AFTER_VISITS },
+        priorityVisits: { gte: PRIORITY_AFTER_VISITS },
         priorityStatus: "STANDARD",
       },
       data: { priorityStatus: "ACTIVE" },
