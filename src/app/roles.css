@@ -3665,6 +3665,139 @@ select[aria-invalid="true"] { border-color: #c0392b; }
   color: #8be0b8;
 }
 
+/* ===== Даша: регистрация (фамилия, пол, группа), пароль с «глазиком» в профиле,
+   окно блокировки, восстановление и удаление аккаунта ===== */
+.auth-card .auth-name-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+@media (max-width: 480px) {
+  .auth-card .auth-name-row {
+    grid-template-columns: 1fr;
+  }
+}
+.auth-card select {
+  width: 100%;
+  margin-top: 7px;
+  padding: 11px 12px;
+  border: 1px solid #ced5e3;
+  border-radius: 6px;
+  background: #edf0f6;
+  color: #252e4b;
+  font-size: 12px;
+  min-height: 44px;
+}
+.auth-card select:focus {
+  border-color: #6969a1;
+}
+.auth-card input.auth-readonly {
+  background: #e3e6ef;
+  color: #555f75;
+  cursor: default;
+}
+.auth-card .auth-gender {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  border: 0;
+  padding: 0;
+  margin: 0 0 4px;
+}
+.auth-card .auth-gender > legend {
+  width: 100%;
+  margin-bottom: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #505974;
+}
+.auth-card .auth-radio {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #252e4b;
+  cursor: pointer;
+}
+.auth-card .auth-radio > input {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: #333479;
+}
+.profile-form .auth-password-field {
+  position: relative;
+  display: grid;
+  width: 100%;
+}
+.profile-form .auth-password-field > input {
+  margin: 0;
+  padding-right: 48px;
+}
+.profile-form .auth-password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 3px;
+  display: inline-flex;
+  width: 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #555f75;
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+.account-restore {
+  display: grid;
+  gap: 16px;
+}
+.account-restore-note {
+  padding: 14px 16px;
+  border: 1px solid #e3c9a1;
+  border-radius: 8px;
+  background: #fbf3e6;
+}
+.account-restore-note h2 {
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.account-restore-note p {
+  font-size: 12px;
+  line-height: 1.6;
+  color: #505974;
+}
+.blocked-modal {
+  display: grid;
+  gap: 10px;
+  text-align: center;
+}
+.blocked-modal .blocked-timer {
+  font-size: 34px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: #a4494f;
+}
+.blocked-modal .blocked-until {
+  font-size: 12px;
+  color: #555f75;
+}
+.blocked-modal .workspace-button {
+  justify-self: center;
+  margin-top: 6px;
+}
+.account-delete-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
 /* ---- Обзор админки: посещаемость ---- */
 .admin-attendance {
   margin-top: 22px;

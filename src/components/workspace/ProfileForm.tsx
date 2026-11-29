@@ -12,6 +12,8 @@ import {
   updateProfileNameAction,
   type ProfileActionState,
 } from "@/app/campus-actions";
+import PasswordInput from "@/components/ui/PasswordInput";
+import DeleteAccountSection from "./DeleteAccountSection";
 
 type PasswordValues = {
   currentPassword: string;
@@ -31,12 +33,12 @@ export default function ProfileForm({
   group,
   school,
 }: {
-  initialValues: { name: string };
+  initialValues: { firstName: string; lastName: string };
   email: string;
   group: string;
   school: string;
 }) {
-  const [name, setName] = useState(initialValues.name);
+  const [names, setNames] = useState(initialValues);
   const [passwords, setPasswords] = useState(emptyPasswords);
   const [nameErrors, setNameErrors] = useState<
     Partial<Record<ProfileField, string>>
@@ -52,7 +54,12 @@ export default function ProfileForm({
   const [nameState, nameAction, namePending] = useActionState(
     async (previousState: ProfileActionState, formData: FormData) => {
       const result = await updateProfileNameAction(previousState, formData);
-      if (result.message) setName(String(formData.get("name") ?? "").trim());
+      if (result.message) {
+        setNames({
+          firstName: String(formData.get("firstName") ?? "").trim(),
+          lastName: String(formData.get("lastName") ?? "").trim(),
+        });
+      }
       return result;
     },
     {},
@@ -73,8 +80,10 @@ export default function ProfileForm({
   );
 
   function validateName(event: FormEvent<HTMLFormElement>) {
+    const formData = new FormData(event.currentTarget);
     const parsed = profileNameInputSchema.safeParse({
-      name: new FormData(event.currentTarget).get("name"),
+      firstName: formData.get("firstName"),
+      lastName: formData.get("lastName"),
     });
     if (parsed.success) {
       setNameErrors({});
@@ -83,8 +92,12 @@ export default function ProfileForm({
     }
 
     event.preventDefault();
-    const issue = parsed.error.issues[0];
-    setNameErrors({ name: issue.message });
+    const errors: Partial<Record<ProfileField, string>> = {};
+    for (const issue of parsed.error.issues) {
+      const field = issue.path[0];
+      if (isProfileField(field) && !errors[field]) errors[field] = issue.message;
+    }
+    setNameErrors(errors);
   }
 
   function validatePassword(event: FormEvent<HTMLFormElement>) {
@@ -131,7 +144,19 @@ export default function ProfileForm({
     });
   }
 
-  const nameError = fieldError("name", nameErrors, nameState, editedName);
+  const firstNameError = fieldError(
+    "firstName",
+    nameErrors,
+    nameState,
+    editedName,
+  );
+  const lastNameError = fieldError("lastName", nameErrors, nameState, editedName);
+
+  function updateName(field: "firstName" | "lastName", value: string) {
+    setNames((current) => ({ ...current, [field]: value }));
+    setEditedName(true);
+    setNameErrors({});
+  }
   const currentPasswordError = fieldError(
     "currentPassword",
     passwordErrors,
@@ -156,29 +181,58 @@ export default function ProfileForm({
       <form action={nameAction} noValidate onSubmit={validateName}>
         <fieldset disabled={namePending}>
           <div className="profile-field">
-            <label htmlFor="profile-name">Имя и фамилия</label>
+            <label htmlFor="profile-first-name">Имя</label>
             <input
-              id="profile-name"
-              name="name"
-              value={name}
+              id="profile-first-name"
+              name="firstName"
+              value={names.firstName}
               required
               minLength={2}
               maxLength={50}
-              aria-invalid={Boolean(nameError)}
-              aria-describedby={nameError ? "profile-name-error" : undefined}
-              onChange={(event) => {
-                setName(event.target.value);
-                setEditedName(true);
-                setNameErrors({});
-              }}
+              autoComplete="given-name"
+              aria-invalid={Boolean(firstNameError)}
+              aria-describedby={
+                firstNameError ? "profile-first-name-error" : undefined
+              }
+              onChange={(event) => updateName("firstName", event.target.value)}
             />
-            {nameError && (
-              <p id="profile-name-error" className="field-error" role="alert">
-                {nameError}
+            {firstNameError && (
+              <p
+                id="profile-first-name-error"
+                className="field-error"
+                role="alert"
+              >
+                {firstNameError}
               </p>
             )}
           </div>
-          <button className="workspace-button">Сохранить имя</button>
+          <div className="profile-field">
+            <label htmlFor="profile-last-name">Фамилия</label>
+            <input
+              id="profile-last-name"
+              name="lastName"
+              value={names.lastName}
+              required
+              minLength={2}
+              maxLength={50}
+              autoComplete="family-name"
+              aria-invalid={Boolean(lastNameError)}
+              aria-describedby={
+                lastNameError ? "profile-last-name-error" : undefined
+              }
+              onChange={(event) => updateName("lastName", event.target.value)}
+            />
+            {lastNameError && (
+              <p
+                id="profile-last-name-error"
+                className="field-error"
+                role="alert"
+              >
+                {lastNameError}
+              </p>
+            )}
+          </div>
+          <button className="workspace-button">Сохранить имя и фамилию</button>
         </fieldset>
         {namePending && (
           <p className="form-pending" role="status">
@@ -225,9 +279,8 @@ export default function ProfileForm({
           </div>
           <div className="profile-field">
             <label htmlFor="profile-current-password">Текущий пароль</label>
-            <input
+            <PasswordInput
               id="profile-current-password"
-              type="password"
               name="currentPassword"
               autoComplete="current-password"
               required
@@ -255,9 +308,8 @@ export default function ProfileForm({
           </div>
           <div className="profile-field">
             <label htmlFor="profile-new-password">Новый пароль</label>
-            <input
+            <PasswordInput
               id="profile-new-password"
-              type="password"
               name="password"
               autoComplete="new-password"
               required
@@ -282,9 +334,8 @@ export default function ProfileForm({
             <label htmlFor="profile-password-confirmation">
               Повторите новый пароль
             </label>
-            <input
+            <PasswordInput
               id="profile-password-confirmation"
-              type="password"
               name="passwordConfirmation"
               autoComplete="new-password"
               required
@@ -328,6 +379,8 @@ export default function ProfileForm({
           </p>
         )}
       </form>
+
+      <DeleteAccountSection />
     </div>
   );
 }

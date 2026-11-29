@@ -22,7 +22,7 @@ export default async function ProfileEditPage() {
       <div className="workspace-columns">
         <Panel title="Основное и безопасность">
           <ProfileForm
-            initialValues={{ name: user.name }}
+            initialValues={{ firstName: user.firstName, lastName: user.lastName }}
             email={user.email}
             group={user.group}
             school={user.school}

@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getPrisma } from "@/lib/prisma";
+import { isBlockActive } from "@/lib/account-status";
 import {
   toAppRole,
   type AuthenticatedRole,
@@ -10,6 +11,8 @@ import {
 type CurrentUser = {
   id: string;
   name: string;
+  firstName: string;
+  lastName: string;
   email: string;
   role: Role;
   group: string;
@@ -19,6 +22,8 @@ type CurrentUser = {
 const guest: CurrentUser = {
   id: "",
   name: "Гость",
+  firstName: "",
+  lastName: "",
   email: "",
   role: "GUEST",
   group: "",
@@ -35,19 +40,20 @@ export async function getCurrentUser(): Promise<CurrentUser> {
     select: {
       id: true,
       name: true,
+      firstName: true,
+      lastName: true,
       email: true,
       role: true,
       group: true,
       school: true,
       blocked: true,
       blockedUntil: true,
+      deletedAt: true,
     },
   });
-  if (
-    !user ||
-    (user.blocked &&
-      (!user.blockedUntil || user.blockedUntil.getTime() > Date.now()))
-  ) {
+  // Удалённый (ждёт окончательного удаления) или заблокированный
+  // пользователь считается гостем, даже если у него осталась сессия.
+  if (!user || user.deletedAt || isBlockActive(user)) {
     return guest;
   }
 
@@ -57,6 +63,10 @@ export async function getCurrentUser(): Promise<CurrentUser> {
   return {
     id: user.id,
     name: user.name,
+    // У старых аккаунтов имя и фамилия ещё не разделены — тогда
+    // в форму профиля попадает полное имя целиком.
+    firstName: user.firstName ?? (user.lastName ? "" : user.name),
+    lastName: user.lastName ?? "",
     email: user.email,
     role,
     group: user.group ?? "",

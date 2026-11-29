@@ -1,17 +1,23 @@
 import { APIError } from "better-auth/api";
 import { auth } from "@/lib/better-auth";
 import { ServiceError } from "@/lib/services/errors";
+import { getPrisma } from "@/lib/prisma";
+import { joinFullName } from "@/lib/account-status";
 
-export async function updateProfileName(headers: Headers, name: string) {
+export async function updateProfileName(
+  headers: Headers,
+  input: { firstName: string; lastName: string },
+) {
   const session = await auth.api.getSession({ headers });
   if (!session) {
     throw new ServiceError("UNAUTHORIZED", "Войдите в аккаунт.");
   }
-  await auth.api.updateUser({
-    body: { name },
-    headers,
+  const name = joinFullName(input.firstName, input.lastName);
+  await getPrisma().user.update({
+    where: { id: session.user.id },
+    data: { firstName: input.firstName, lastName: input.lastName, name },
   });
-  return { id: session.user.id, name };
+  return { id: session.user.id, name, ...input };
 }
 
 export async function changeProfilePassword(

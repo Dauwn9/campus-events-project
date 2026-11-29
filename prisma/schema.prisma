@@ -36,6 +36,11 @@ enum EventStatus {
   FINISHED
 }
 
+enum Gender {
+  MALE
+  FEMALE
+}
+
 enum RegistrationStatus {
   CONFIRMED
   WAITLIST
@@ -55,6 +60,12 @@ model User {
   emailVerified Boolean @default(false)
   image         String?
 
+  // name — полное имя для показа («Имя Фамилия»), его читают все модули.
+  // firstName и lastName хранят части отдельно для формы профиля.
+  firstName String?
+  lastName  String?
+  gender    Gender?
+
   role           Role           @default(STUDENT)
   group          String?
   school         String?
@@ -72,6 +83,10 @@ model User {
   about          String?
   interests      String[]       @default([])
 
+  // Самостоятельное удаление: 30 дней аккаунт можно восстановить,
+  // потом он стирается окончательно (см. src/lib/account-access.ts).
+  deletedAt DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -84,6 +99,8 @@ model User {
   staffAssignments    EventStaff[]
   sessions            Session[]
   accounts            Account[]
+
+  @@index([deletedAt])
 }
 
 model Session {

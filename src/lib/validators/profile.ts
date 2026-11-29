@@ -1,12 +1,17 @@
 import { z } from "zod";
 import { passwordSchema } from "@/lib/validators/password";
+import { firstNameSchema, lastNameSchema } from "@/lib/validators/person-name";
 
 export const profileNameInputSchema = z.object({
-  name: z
+  firstName: firstNameSchema,
+  lastName: lastNameSchema,
+});
+
+export const deleteAccountInputSchema = z.object({
+  password: z
     .string()
-    .trim()
-    .min(2, "Имя должно содержать не менее 2 символов.")
-    .max(50, "Имя должно содержать не более 50 символов."),
+    .min(1, "Введите пароль, чтобы подтвердить удаление.")
+    .max(128, "Пароль: не более 128 символов."),
 });
 
 const optionalPasswordFieldsSchema = z
@@ -124,7 +129,8 @@ export type PasswordChangeField = keyof z.infer<
 
 export function isProfileField(value: unknown): value is ProfileField {
   return (
-    value === "name" ||
+    value === "firstName" ||
+    value === "lastName" ||
     value === "currentPassword" ||
     value === "password" ||
     value === "passwordConfirmation"

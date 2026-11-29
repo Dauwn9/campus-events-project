@@ -430,11 +430,12 @@ test("20 случайных QR-билетов декодируются обра�
 test("Профиль, избранное, роли и блокировка сохраняются в демо-сервисе", () => {
   const actor = second;
   updateStudentProfile(actor, {
-    name: "Новое имя",
+    firstName: "Новое",
+    lastName: "Имя",
   });
   assert.equal(
     readStore().users.find((u) => u.id === actor.id)?.name,
-    "Новое имя",
+    "Новое Имя",
   );
   changeStore((store) => {
     const user = store.users.find((item) => item.id === actor.id);
@@ -443,7 +444,8 @@ test("Профиль, избранное, роли и блокировка со�
     user.school = "Инженерная школа";
   });
   const forgedProfileInput = {
-    name: "Новое имя",
+    firstName: "Новое",
+    lastName: "Имя",
     currentPassword: "",
     password: "",
     passwordConfirmation: "",
@@ -457,14 +459,16 @@ test("Профиль, избранное, роли и блокировка со�
   assert.equal(profileAfterForgedUpdate?.group, "AIU-26");
   assert.equal(profileAfterForgedUpdate?.school, "Инженерная школа");
   const invalidPassword = profileInputSchema.safeParse({
-    name: "Новое имя",
+    firstName: "Новое",
+    lastName: "Имя",
     currentPassword: "",
     password: "Different2027!",
     passwordConfirmation: "Different2027!",
   });
   assert.equal(invalidPassword.success, false);
   const mismatchedPassword = profileInputSchema.safeParse({
-    name: "Новое имя",
+    firstName: "Новое",
+    lastName: "Имя",
     currentPassword: "Different2026!",
     password: "Different2027!",
     passwordConfirmation: "Different2028!",

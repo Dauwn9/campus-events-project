@@ -38,6 +38,10 @@ import {
   type ProfileField,
 } from "@/lib/validators/profile";
 import { studentGroupSchema } from "@/lib/validators/student-group";
+import { signUpInputSchema } from "@/lib/validators/sign-up";
+import { deleteAccountInputSchema } from "@/lib/validators/profile";
+import { checkLoginAccess, deleteOwnAccount } from "@/lib/account-access";
+import { joinFullName } from "@/lib/account-status";
 import { setProfilePrivacy } from "@/lib/services/users";
 import { passwordSchema } from "@/lib/validators/password";
 
@@ -48,6 +52,12 @@ export type ActionState = {
 };
 export type ProfileActionState = ActionState & {
   fieldErrors?: Partial<Record<ProfileField, string>>;
+};
+export type LoginState = ActionState & {
+  /** Аккаунт заблокирован: дата разблокировки (ISO) или null — бессрочно. */
+  blocked?: { until: string | null };
+  /** Аккаунт удалён, но его ещё можно восстановить до purgeAt (ISO). */
+  deleted?: { email: string; purgeAt: string };
 };
 export type CheckInState = ActionState & {
   kind?: "success" | "duplicate";
@@ -101,7 +111,8 @@ function profileFieldErrors(
   for (const issue of error.issues) {
     const field = issue.path[0];
     if (
-      (field === "name" ||
+      (field === "firstName" ||
+        field === "lastName" ||
         field === "currentPassword" ||
         field === "password" ||
         field === "passwordConfirmation") &&
@@ -367,12 +378,13 @@ export async function updateProfileNameAction(
 ): Promise<ProfileActionState> {
   await requireAnyRole("STUDENT", "ORGANIZER", "ADMIN");
   try {
-    const { name } = profileNameInputSchema.parse({
-      name: form.get("name"),
+    const input = profileNameInputSchema.parse({
+      firstName: form.get("firstName"),
+      lastName: form.get("lastName"),
     });
-    await updateProfileName(new Headers(await headers()), name);
+    await updateProfileName(new Headers(await headers()), input);
     refresh();
-    return { message: "Имя обновлено." };
+    return { message: "Имя и фамилия обновлены." };
   } catch (error) {
     if (error instanceof z.ZodError) {
       return { fieldErrors: profileFieldErrors(error) };
@@ -441,9 +453,9 @@ export async function deleteCommentAction(
   }
 }
 export async function loginAction(
-  _state: ActionState,
+  _state: LoginState,
   form: FormData,
-): Promise<ActionState> {
+): Promise<LoginState> {
   let destination = "/";
   try {
     const data = z
@@ -452,6 +464,27 @@ export async function loginAction(
         email: text(form, "email"),
         password: String(form.get("password") ?? ""),
       });
+
+    // Пароль проверяется до входа: так блокировку и удаление видит
+    // только владелец аккаунта, а не любой, кто знает email.
+    const access = await checkLoginAccess(data.email, data.password, {
+      restore: form.get("restore") === "1",
+    });
+    if (access.kind === "blocked") {
+      return { blocked: { until: access.until?.toISOString() ?? null } };
+    }
+    if (access.kind === "deleted") {
+      return {
+        deleted: {
+          email: data.email.toLowerCase(),
+          purgeAt: access.purgeAt.toISOString(),
+        },
+      };
+    }
+    if (access.kind === "expired") {
+      return { error: "Неверный email или пароль." };
+    }
+
     const result = await auth.api.signInEmail({
       body: data,
       headers: await headers(),
@@ -462,16 +495,16 @@ export async function loginAction(
     });
     if (!user) throw new Error("Пользователь не найден после входа.");
     destination =
-      user.role === "ADMIN"
-        ? "/admin"
-        : user.role === "ORGANIZER"
-          ? "/organizer"
-          : "/";
+      access.kind === "restore"
+        ? "/profile"
+        : user.role === "ADMIN"
+          ? "/admin"
+          : user.role === "ORGANIZER"
+            ? "/organizer"
+            : "/";
   } catch (error) {
     if (error instanceof APIError && error.statusCode === 401) {
-      return {
-        error: "Неверный email или пароль, либо аккаунт заблокирован.",
-      };
+      return { error: "Неверный email или пароль." };
     }
     return errorState(error);
   }
@@ -483,34 +516,73 @@ export async function registerAccountAction(
   form: FormData,
 ): Promise<ActionState> {
   try {
-    const data = z
-      .object({
-        name: z.string().trim().min(2).max(80),
-        email: z.email().max(150).transform((email) => email.toLowerCase()),
-        password: passwordSchema,
-      })
-      .parse({
-        name: text(form, "name"),
-        email: text(form, "email"),
-        password: String(form.get("password") ?? ""),
-      });
-    if (data.password !== form.get("confirmPassword"))
-      return { error: "Пароли не совпадают." };
-    await auth.api.signUpEmail({
-      body: data,
+    const data = signUpInputSchema.parse({
+      firstName: text(form, "firstName"),
+      lastName: text(form, "lastName"),
+      email: text(form, "email"),
+      gender: text(form, "gender"),
+      group: text(form, "group"),
+      password: String(form.get("password") ?? ""),
+      confirmPassword: String(form.get("confirmPassword") ?? ""),
+    });
+    const result = await auth.api.signUpEmail({
+      body: {
+        name: joinFullName(data.firstName, data.lastName),
+        email: data.email,
+        password: data.password,
+      },
       headers: await headers(),
+    });
+    // Остальные поля Better Auth не принимает при регистрации
+    // (input: false), поэтому дописываем их сразу после создания.
+    await getPrisma().user.update({
+      where: { id: result.user.id },
+      data: {
+        firstName: data.firstName,
+        lastName: data.lastName,
+        gender: data.gender,
+        group: data.group,
+        school: data.school,
+      },
     });
   } catch (error) {
     if (
       error instanceof APIError &&
       error.body?.code === "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL"
     ) {
-      return { error: "Этот email уже зарегистрирован." };
+      return {
+        error:
+          "Этот email уже зарегистрирован. Если вы удалили аккаунт меньше 30 дней назад, войдите — вход предложит его восстановить.",
+      };
     }
     return errorState(error);
   }
   refresh();
   redirect("/profile");
+}
+export async function deleteAccountAction(
+  _state: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  const user = await requireAnyRole("STUDENT", "ORGANIZER", "ADMIN");
+  try {
+    const { password } = deleteAccountInputSchema.parse({
+      password: String(form.get("password") ?? ""),
+    });
+    await deleteOwnAccount(user.id, password);
+    // Сессии уже удалены в базе; signOut дополнительно стирает cookie.
+    await auth.api.signOut({ headers: await headers() }).catch(() => undefined);
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return { fieldErrors: { password: error.issues[0].message } };
+    }
+    if (error instanceof ServiceError && error.code === "UNAUTHORIZED") {
+      return { fieldErrors: { password: error.message } };
+    }
+    return errorState(error);
+  }
+  refresh();
+  redirect("/login?deleted=1");
 }
 export async function logoutAction() {
   await auth.api.signOut({ headers: await headers() });
