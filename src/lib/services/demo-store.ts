@@ -30,6 +30,8 @@ export type CampusUser = {
   school: string;
   priorityStatus?: "STANDARD" | "ACTIVE";
   profilePrivate?: boolean;
+  about?: string;
+  interests?: string[];
   blocked: boolean;
   blockedUntil?: string | null;
   passwordHash?: string;

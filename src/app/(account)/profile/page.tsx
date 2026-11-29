@@ -8,9 +8,9 @@ import {
   Panel,
   Empty,
 } from "@/components/workspace/WorkspaceUI";
-import ProfileForm from "@/components/workspace/ProfileForm";
+import Link from "next/link";
 import ProfilePrivacy from "@/components/workspace/ProfilePrivacy";
-import { getProfilePrivacy } from "@/lib/services/users";
+import { getProfileDetails, getProfilePrivacy } from "@/lib/services/users";
 import StudentEventCard from "@/components/workspace/StudentEventCard";
 import { logoutAction } from "@/app/campus-actions";
 import { datePart } from "@/lib/event-design";
@@ -23,6 +23,7 @@ const roleLabels = {
 
 export default async function ProfilePage() {
   const user = await requireAnyRole("STUDENT", "ORGANIZER", "ADMIN");
+  const details = await getProfileDetails(user.id);
   const store =
     user.role === "STUDENT" && USE_MOCKS ? readStore() : undefined;
   const hasStudentDemoData =
@@ -55,7 +56,12 @@ export default async function ProfilePage() {
       <PageHeading
         eyebrow="ЛИЧНЫЙ КАБИНЕТ / ПРОФИЛЬ"
         title={`Привет, ${user.name.split(" ")[0]}`}
-        text="Управляйте личными данными и паролем."
+        text="Ваши данные, интересы и посещения."
+        action={
+          <Link href="/profile/edit" className="workspace-button">
+            Редактировать профиль
+          </Link>
+        }
       />
       {hasStudentDemoData && (
         <Stats
@@ -77,12 +83,44 @@ export default async function ProfilePage() {
       )}
       <div className="workspace-columns">
         <Panel title="Личные данные">
-          <ProfileForm
-            initialValues={{ name: user.name }}
-            email={user.email}
-            group={user.group}
-            school={user.school}
-          />
+          <dl className="profile-details">
+            <div>
+              <dt>Имя и фамилия</dt>
+              <dd>{user.name}</dd>
+            </div>
+            <div>
+              <dt>Email</dt>
+              <dd>{user.email}</dd>
+            </div>
+            <div>
+              <dt>Учебная группа</dt>
+              <dd>{user.group || "Не указана"}</dd>
+            </div>
+            <div>
+              <dt>Высшая школа</dt>
+              <dd>{user.school || "Не указана"}</dd>
+            </div>
+            <div>
+              <dt>О себе</dt>
+              <dd>{details.about || "Пока ничего не рассказано."}</dd>
+            </div>
+            <div>
+              <dt>Интересы</dt>
+              <dd>
+                {details.interests.length ? (
+                  <span className="category-filters">
+                    {details.interests.map((item) => (
+                      <span key={item} className="status-tag">
+                        {item}
+                      </span>
+                    ))}
+                  </span>
+                ) : (
+                  "Не выбраны"
+                )}
+              </dd>
+            </div>
+          </dl>
         </Panel>
         <aside className="workspace-panel profile-side">
           <span className="profile-avatar">

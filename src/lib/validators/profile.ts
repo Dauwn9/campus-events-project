@@ -130,3 +130,29 @@ export function isProfileField(value: unknown): value is ProfileField {
     value === "passwordConfirmation"
   );
 }
+
+export const PROFILE_INTERESTS = [
+  "Технологии",
+  "Наука",
+  "Спорт",
+  "Музыка",
+  "Искусство",
+  "Кино",
+  "Игры",
+  "Языки",
+  "Бизнес",
+  "Волонтёрство",
+] as const;
+
+export const profileDetailsInputSchema = z.object({
+  about: z
+    .string()
+    .trim()
+    .max(500, "«О себе»: не более 500 символов."),
+  interests: z
+    .array(z.enum(PROFILE_INTERESTS, "Выберите интересы из списка."))
+    .max(PROFILE_INTERESTS.length)
+    .transform((items) => [...new Set(items)]),
+});
+
+export type ProfileDetailsInput = z.infer<typeof profileDetailsInputSchema>;
