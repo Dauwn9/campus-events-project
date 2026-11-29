@@ -7,9 +7,10 @@ export async function PATCH(request: Request) {
     await requireApiRole("STUDENT", "ORGANIZER", "ADMIN");
     const body = await request.json();
     const input = profileNameInputSchema.parse({
-      name: body?.name,
+      firstName: body?.firstName,
+      lastName: body?.lastName,
     });
-    const updated = await updateProfileName(request.headers, input.name);
+    const updated = await updateProfileName(request.headers, input);
     return Response.json(updated);
   } catch (error) {
     return apiError(error);

@@ -3,6 +3,7 @@ import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
 import { getPrisma } from "@/lib/prisma";
+import { isBlockActive } from "@/lib/account-status";
 
 const secret = process.env.BETTER_AUTH_SECRET;
 if (!secret) {
@@ -55,14 +56,14 @@ export const auth = betterAuth({
       const email = context.body?.email;
       if (typeof email !== "string") return;
 
+      // Форма входа (loginAction) сама проверяет блокировку и удаление
+      // после проверки пароля и показывает понятное сообщение. Этот хук —
+      // защита для прямых запросов к /api/auth/sign-in/email.
       const user = await getPrisma().user.findUnique({
         where: { email: email.trim().toLowerCase() },
-        select: { blocked: true, blockedUntil: true },
+        select: { blocked: true, blockedUntil: true, deletedAt: true },
       });
-      if (
-        user?.blocked &&
-        (!user.blockedUntil || user.blockedUntil.getTime() > Date.now())
-      ) {
+      if (user && (user.deletedAt || isBlockActive(user))) {
         throw APIError.from("UNAUTHORIZED", {
           code: "ACCOUNT_BLOCKED",
           message: "Неверный email или пароль, либо аккаунт заблокирован.",

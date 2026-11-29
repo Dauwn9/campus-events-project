@@ -457,14 +457,16 @@ test("Профиль, избранное, роли и блокировка со�
   assert.equal(profileAfterForgedUpdate?.group, "AIU-26");
   assert.equal(profileAfterForgedUpdate?.school, "Инженерная школа");
   const invalidPassword = profileInputSchema.safeParse({
-    name: "Новое имя",
+    firstName: "Новое",
+    lastName: "Имя",
     currentPassword: "",
     password: "Different2027!",
     passwordConfirmation: "Different2027!",
   });
   assert.equal(invalidPassword.success, false);
   const mismatchedPassword = profileInputSchema.safeParse({
-    name: "Новое имя",
+    firstName: "Новое",
+    lastName: "Имя",
     currentPassword: "Different2026!",
     password: "Different2027!",
     passwordConfirmation: "Different2028!",
@@ -574,4 +576,4 @@ test("Общий список API показывает только опубли
   assert.equal(firstPage.items.length, 1);
   assert.equal(firstPage.total, all.total);
   assert.equal(firstPage.limit, 1);
-});
+});
