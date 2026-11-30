@@ -90,15 +90,18 @@ model User {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  organizedEvents     Event[]               @relation("EventOrganizer")
-  registrations       Registration[]        @relation("RegistrationUser")
-  checkIns            Registration[]        @relation("RegistrationCheckedInBy")
-  favorites           Favorite[]
-  comments            Comment[]
-  priorityMemberships EventPriorityMember[]
-  staffAssignments    EventStaff[]
-  sessions            Session[]
-  accounts            Account[]
+  organizedEvents        Event[]               @relation("EventOrganizer")
+  registrations          Registration[]        @relation("RegistrationUser")
+  checkIns               Registration[]        @relation("RegistrationCheckedInBy")
+  favorites              Favorite[]
+  comments               Comment[]
+  priorityMemberships    EventPriorityMember[]
+  staffAssignments       EventStaff[]
+  sessions               Session[]
+  accounts               Account[]
+  sentFriendRequests     Friendship[]          @relation("FriendshipRequester")
+  receivedFriendRequests Friendship[]          @relation("FriendshipRecipient")
+  notifications          Notification[]
 
   @@index([deletedAt])
 }
@@ -194,6 +197,7 @@ model Event {
   registrations   Registration[]
   favorites       Favorite[]
   comments        Comment[]
+  notifications   Notification[]
   priorityMembers EventPriorityMember[]
   staff           EventStaff[]
 
@@ -320,4 +324,48 @@ model AuditLog {
 
   @@index([occurredAt])
   @@index([entityType, entityId])
+}
+
+enum FriendshipStatus {
+  PENDING
+  ACCEPTED
+}
+
+// Запрос в друзья и дружба. Пара пользователей встречается один раз
+// в любом направлении — это проверяет сервис (src/lib/services/social.ts).
+model Friendship {
+  id          String           @id @default(cuid())
+  requesterId String
+  recipientId String
+  status      FriendshipStatus @default(PENDING)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  requester User @relation("FriendshipRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  recipient User @relation("FriendshipRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@unique([requesterId, recipientId])
+  @@index([recipientId, status])
+}
+
+enum NotificationKind {
+  EVENT_CANCELLED
+  EVENT_UPDATED
+}
+
+// Уведомление участнику об отмене или изменении события.
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  eventId   String?
+  kind      NotificationKind
+  title     String
+  message   String           @db.Text
+  createdAt DateTime         @default(now())
+  readAt    DateTime?
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event Event? @relation(fields: [eventId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
 }

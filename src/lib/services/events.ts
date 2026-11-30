@@ -16,6 +16,7 @@ import {
 } from "@/lib/validators/event";
 import type { EventListQuery } from "@/lib/validators/event-query";
 import { changedFields, writeAudit, type AuditChange } from "./audit";
+import { notifyEventParticipantsInDb } from "./notifications";
 
 /** Поля события, изменения которых попадают в «Историю изменений». */
 const AUDITED_EVENT_FIELDS = [
@@ -323,6 +324,24 @@ export async function saveEvent(
       updated,
       changedFields(previous, updated, AUDITED_EVENT_FIELDS),
     );
+    if (previous.status === "PUBLISHED") {
+      const changedDetails = [
+        previous.title !== updated.title ? "название" : null,
+        previous.startsAt.getTime() !== updated.startsAt.getTime() ||
+        previous.endsAt.getTime() !== updated.endsAt.getTime()
+          ? "дату и время"
+          : null,
+        previous.location !== updated.location ? "место" : null,
+      ].filter((detail): detail is string => detail !== null);
+      if (changedDetails.length > 0) {
+        await notifyEventParticipantsInDb(
+          transaction,
+          updated,
+          "EVENT_UPDATED",
+          `Организатор изменил ${changedDetails.join(", ")}. Проверьте обновлённую информацию на странице события.`,
+        );
+      }
+    }
     return toEvent(updated);
   });
 }
@@ -388,6 +407,12 @@ export async function changeEvent(
     // cancel: регистрации не удаляем, только снимаем активные места.
     if (event.status === "CANCELLED")
       throw new ServiceError("FORBIDDEN", "Событие уже отменено.");
+    await notifyEventParticipantsInDb(
+      transaction,
+      event,
+      "EVENT_CANCELLED",
+      "Организатор отменил событие. Ваша регистрация сохранена в истории.",
+    );
     await transaction.registration.updateMany({
       where: { eventId: id, checkedInAt: null },
       data: { status: "CANCELLED", qrToken: null },

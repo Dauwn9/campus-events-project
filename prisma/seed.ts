@@ -55,6 +55,8 @@ async function main() {
   const { auth } = await import("../src/lib/better-auth");
 
   // --- очистка: сначала зависимые таблицы, потом основные ---
+  await prisma.notification.deleteMany();
+  await prisma.friendship.deleteMany();
   await prisma.comment.deleteMany();
   await prisma.favorite.deleteMany();
   await prisma.eventStaff.deleteMany();
@@ -510,6 +512,14 @@ async function main() {
       event: { endsAt: { lt: new Date() } },
     },
     data: { noShowAt: new Date() },
+  });
+
+  // Друзья: student1 и student2 дружат, student3 ждёт ответа от student1.
+  await prisma.friendship.createMany({
+    data: [
+      { requesterId: student1.id, recipientId: student2.id, status: "ACCEPTED" },
+      { requesterId: student3.id, recipientId: student1.id, status: "PENDING" },
+    ],
   });
 
   const [users, events, registrations] = await Promise.all([

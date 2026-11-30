@@ -2,6 +2,9 @@ import { changeStore, readStore } from "./demo-store";
 import { ServiceError, USE_MOCKS } from "./errors";
 import { getPrisma } from "@/lib/prisma";
 import { toAppRole, type AuthenticatedRole, type Role } from "@/lib/roles";
+import type { Event } from "@/lib/validators/event";
+import { getEventById } from "./events";
+import { getStudentPriorityStatus } from "./campus";
 
 export type ProfileViewer = { id: string; role: Role };
 
@@ -203,4 +206,90 @@ export async function updateProfileDetails(
     user.interests = details.interests;
     return details;
   });
+}
+
+export type StudentAttendance = {
+  /** Посещения за всё время. */
+  visits: number;
+  /** Посещения с последнего сброса — прогресс к «Активному» (нужно 3). */
+  progressVisits: number;
+  isActive: boolean;
+  noShowCount: number;
+  activeRegistrations: number;
+  history: { event: Event; checkedInAt: string }[];
+};
+
+const VISITS_FOR_ACTIVE = 3;
+const HISTORY_LIMIT = 12;
+
+/** Посещения, статус «Активный» и история — для личного профиля студента. */
+export async function getStudentAttendance(
+  userId: string,
+): Promise<StudentAttendance | null> {
+  if (!USE_MOCKS) {
+    const prisma = getPrisma();
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        role: true,
+        priorityStatus: true,
+        attendedCount: true,
+        priorityVisits: true,
+        noShowCount: true,
+      },
+    });
+    if (!user || user.role !== "STUDENT") return null;
+    const [activeRegistrations, checkedIn] = await Promise.all([
+      prisma.registration.count({
+        where: { userId, status: { not: "CANCELLED" } },
+      }),
+      prisma.registration.findMany({
+        where: { userId, checkedInAt: { not: null } },
+        orderBy: { checkedInAt: "desc" },
+        take: HISTORY_LIMIT,
+        select: { eventId: true, checkedInAt: true },
+      }),
+    ]);
+    const events = await Promise.all(
+      checkedIn.map((registration) => getEventById(registration.eventId)),
+    );
+    return {
+      visits: user.attendedCount,
+      progressVisits: user.priorityVisits,
+      isActive: user.priorityStatus === "ACTIVE",
+      noShowCount: user.noShowCount,
+      activeRegistrations,
+      history: checkedIn.flatMap((registration, index) => {
+        const event = events[index];
+        return event && registration.checkedInAt
+          ? [{ event, checkedInAt: registration.checkedInAt.toISOString() }]
+          : [];
+      }),
+    };
+  }
+  const store = readStore();
+  const user = store.users.find((item) => item.id === userId);
+  if (!user || user.role !== "STUDENT") return null;
+  const regs = store.registrations.filter(
+    (registration) => registration.userId === userId,
+  );
+  const checkedIn = regs.filter((registration) => registration.checkedInAt);
+  const history = checkedIn
+    .flatMap((registration) => {
+      const event = store.events.find((item) => item.id === registration.eventId);
+      return event ? [{ event, checkedInAt: registration.checkedInAt! }] : [];
+    })
+    .sort((a, b) => b.checkedInAt.localeCompare(a.checkedInAt))
+    .slice(0, HISTORY_LIMIT);
+  const isActive = getStudentPriorityStatus(store, userId) === "ACTIVE";
+  return {
+    visits: checkedIn.length,
+    progressVisits: isActive ? VISITS_FOR_ACTIVE : checkedIn.length,
+    isActive,
+    noShowCount: 0, // в демо-режиме неявки не считаются
+    activeRegistrations: regs.filter(
+      (registration) => registration.status !== "CANCELLED",
+    ).length,
+    history,
+  };
 }

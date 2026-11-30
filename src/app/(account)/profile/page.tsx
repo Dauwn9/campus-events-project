@@ -1,7 +1,4 @@
 import { requireAnyRole } from "@/lib/auth";
-import { readStore } from "@/lib/services/demo-store";
-import { USE_MOCKS } from "@/lib/services/errors";
-import { getStudentPriorityStatus } from "@/lib/services/campus";
 import {
   PageHeading,
   Stats,
@@ -10,7 +7,11 @@ import {
 } from "@/components/workspace/WorkspaceUI";
 import Link from "next/link";
 import ProfilePrivacy from "@/components/workspace/ProfilePrivacy";
-import { getProfileDetails, getProfilePrivacy } from "@/lib/services/users";
+import {
+  getProfileDetails,
+  getProfilePrivacy,
+  getStudentAttendance,
+} from "@/lib/services/users";
 import StudentEventCard from "@/components/workspace/StudentEventCard";
 import { logoutAction } from "@/app/campus-actions";
 import { datePart } from "@/lib/event-design";
@@ -24,32 +25,11 @@ const roleLabels = {
 export default async function ProfilePage() {
   const user = await requireAnyRole("STUDENT", "ORGANIZER", "ADMIN");
   const details = await getProfileDetails(user.id);
-  const store =
-    user.role === "STUDENT" && USE_MOCKS ? readStore() : undefined;
-  const hasStudentDemoData =
-    user.role === "STUDENT" &&
-    store?.users.some((item) => item.id === user.id) === true;
-  const regs = hasStudentDemoData
-    ? store!.registrations.filter((registration) => registration.userId === user.id)
-    : [];
-  const visits = regs.filter((registration) => registration.checkedInAt).length;
-  const isActive =
-    hasStudentDemoData &&
-    getStudentPriorityStatus(store!, user.id) === "ACTIVE";
-  const history = regs
-    .filter((registration) => registration.checkedInAt)
-    .flatMap((registration) => {
-      const event = store!.events.find(
-        (item) => item.id === registration.eventId,
-      );
-      if (!event) return [];
-      return [{ ...registration, event }];
-    })
-    .sort(
-      (a, b) =>
-        new Date(b.checkedInAt ?? 0).getTime() -
-        new Date(a.checkedInAt ?? 0).getTime(),
-    );
+  const attendance =
+    user.role === "STUDENT" ? await getStudentAttendance(user.id) : null;
+  const visits = attendance?.progressVisits ?? 0;
+  const isActive = attendance?.isActive ?? false;
+  const history = attendance?.history ?? [];
 
   return (
     <>
@@ -63,10 +43,10 @@ export default async function ProfilePage() {
           </Link>
         }
       />
-      {hasStudentDemoData && (
+      {attendance && (
         <Stats
           items={[
-            { label: "Посещено событий", value: visits },
+            { label: "Посещено событий", value: attendance.visits },
             {
               label: "Статус участника",
               value: isActive ? "Активный" : "Стандартный",
@@ -76,7 +56,7 @@ export default async function ProfilePage() {
             },
             {
               label: "Ваши регистрации",
-              value: regs.filter((registration) => registration.status !== "CANCELLED").length,
+              value: attendance.activeRegistrations,
             },
           ]}
         />
@@ -132,7 +112,7 @@ export default async function ProfilePage() {
           </span>
           <h2>{user.name}</h2>
           <p>{roleLabels[user.role]}</p>
-          {hasStudentDemoData && (
+          {attendance && (
             <>
               <span className={`status-tag ${isActive ? "status-active" : ""}`}>
                 {isActive ? "Активный" : "Стандартный"}
@@ -149,6 +129,12 @@ export default async function ProfilePage() {
                   ? "Вы активно участвуете в жизни кампуса. Продолжайте открывать новое!"
                   : `До активного статуса осталось ${Math.max(0, 3 - visits)} подтверждённых посещения.`}
               </p>
+              {attendance.noShowCount > 0 && (
+                <p className="form-error" role="note">
+                  Есть пропуск без отмены записи. После второй неявки статус
+                  и прогресс сбросятся.
+                </p>
+              )}
             </>
           )}
           <ProfilePrivacy
@@ -162,7 +148,7 @@ export default async function ProfilePage() {
           </form>
         </aside>
       </div>
-      {hasStudentDemoData && (
+      {attendance && (
         <Panel title="История посещений">
           {history.length ? (
             <div className="student-events-list">
@@ -171,7 +157,7 @@ export default async function ProfilePage() {
                   <div className="registration-status">
                     <span className="status-tag status-confirmed">Посещено</span>
                     <span className="attendance-yes">
-                      {datePart(item.checkedInAt!, {
+                      {datePart(item.checkedInAt, {
                         day: "numeric",
                         month: "short",
                         year: "numeric",

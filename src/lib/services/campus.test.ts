@@ -252,20 +252,20 @@ test("Комментарий может удалить автор или адм�
     /не найден/,
   );
 });
-test("Друзья: запрос нужно принять, друзья видят предстоящие события друг друга", () => {
+test("Друзья: запрос нужно принять, друзья видят предстоящие события друг друга", async () => {
   const event = published(30, 2);
   registerStudent(second, event.id);
-  const request = sendFriendRequest(student, second.id);
-  assert.equal(getFriendsPageData(student).outgoing.length, 1);
+  const request = await sendFriendRequest(student, second.id);
+  assert.equal((await getFriendsPageData(student)).outgoing.length, 1);
   assert.equal(
-    getFriendsPageData(student).friendEvents.some(
+    (await getFriendsPageData(student)).friendEvents.some(
       (item) => item.event.id === event.id,
     ),
     false,
   );
-  respondToFriendRequest(second, request.id, true);
+  await respondToFriendRequest(second, request.id, true);
 
-  const page = getFriendsPageData(student);
+  const page = await getFriendsPageData(student);
   assert.equal(page.friends.some((friend) => friend.id === second.id), true);
   assert.equal(
     page.friendEvents.some(
@@ -275,14 +275,14 @@ test("Друзья: запрос нужно принять, друзья вид�
     ),
     true,
   );
-  assert.throws(() => sendFriendRequest(student, student.id), /самого себя/);
-  assert.throws(() => sendFriendRequest(student, second.id), /уже существует/);
-  assert.throws(
+  await assert.rejects(() => sendFriendRequest(student, student.id), /самого себя/);
+  await assert.rejects(() => sendFriendRequest(student, second.id), /уже существует/);
+  await assert.rejects(
     () => respondToFriendRequest(student, request.id, true),
     /не найден/,
   );
 });
-test("Отмена события сохраняет регистрации и создаёт личные уведомления", () => {
+test("Отмена события сохраняет регистрации и создаёт личные уведомления", async () => {
   const event = published(30, 2);
   const firstRegistration = registerStudent(student, event.id);
   const secondRegistration = registerStudent(second, event.id);
@@ -296,19 +296,19 @@ test("Отмена события сохраняет регистрации и �
     assert.equal(saved?.status, "CANCELLED");
     assert.equal(saved?.qrToken, null);
   }
-  const notifications = getMyNotifications(student);
+  const notifications = await getMyNotifications(student);
   assert.equal(notifications.length, 1);
   assert.equal(notifications[0].kind, "EVENT_CANCELLED");
   assert.equal(notifications[0].event?.status, "CANCELLED");
-  markNotificationRead(student, notifications[0].id);
-  assert.ok(getMyNotifications(student)[0].readAt);
-  assert.throws(
+  await markNotificationRead(student, notifications[0].id);
+  assert.ok((await getMyNotifications(student))[0].readAt);
+  await assert.rejects(
     () => markNotificationRead(second, notifications[0].id),
     /не найдено/,
   );
-  assert.equal(getMyNotifications(second)[0].kind, "EVENT_CANCELLED");
+  assert.equal((await getMyNotifications(second))[0].kind, "EVENT_CANCELLED");
 });
-test("Важные изменения опубликованного события уведомляют записанных студентов", () => {
+test("Важные изменения опубликованного события уведомляют записанных студентов", async () => {
   const event = published(30, 2);
   registerStudent(student, event.id);
   saveCampusEvent(
@@ -317,7 +317,7 @@ test("Важные изменения опубликованного событ�
     event.id,
   );
 
-  const notification = getMyNotifications(student)[0];
+  const notification = (await getMyNotifications(student))[0];
   assert.equal(notification.kind, "EVENT_UPDATED");
   assert.match(notification.message, /место/);
   assert.equal(notification.event?.location, "Новый зал, корпус B");
