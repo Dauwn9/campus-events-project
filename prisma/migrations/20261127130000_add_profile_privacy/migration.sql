@@ -1,0 +1,4 @@
+CREATE TYPE "ProfilePrivacy" AS ENUM ('PUBLIC', 'REGISTERED', 'PRIVATE');
+
+ALTER TABLE "User"
+ADD COLUMN "privacy" "ProfilePrivacy" NOT NULL DEFAULT 'PUBLIC';

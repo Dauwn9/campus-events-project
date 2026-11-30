@@ -36,6 +36,7 @@ import {
   sendFriendRequest,
 } from "./social";
 import { getMyNotifications, markNotificationRead } from "./notifications";
+import { filterMyRegistrations } from "./registrations";
 
 const file = join(process.cwd(), "work", `qa-state-${randomUUID()}.json`);
 process.env.CAMPUS_DATA_FILE = file;
@@ -578,4 +579,39 @@ test("Общий список API показывает только опубли
   assert.equal(firstPage.items.length, 1);
   assert.equal(firstPage.total, all.total);
   assert.equal(firstPage.limit, 1);
+});
+test("Фильтры моих регистраций разделяют будущие, прошедшие, очередь и отменённые записи", () => {
+  const now = Date.parse("2026-11-30T12:00:00.000Z");
+  const records = [
+    {
+      status: "CONFIRMED",
+      event: { status: "PUBLISHED", endsAt: "2026-12-01T12:00:00.000Z" },
+    },
+    {
+      status: "CONFIRMED",
+      event: { status: "FINISHED", endsAt: "2026-11-29T12:00:00.000Z" },
+    },
+    {
+      status: "WAITLIST",
+      event: { status: "PUBLISHED", endsAt: "2026-12-01T12:00:00.000Z" },
+    },
+    {
+      status: "CANCELLED",
+      event: { status: "PUBLISHED", endsAt: "2026-12-01T12:00:00.000Z" },
+    },
+    {
+      status: "CONFIRMED",
+      event: { status: "CANCELLED", endsAt: "2026-12-01T12:00:00.000Z" },
+    },
+  ];
+
+  assert.deepEqual(filterMyRegistrations(records, "upcoming", now), [
+    records[0],
+  ]);
+  assert.deepEqual(filterMyRegistrations(records, "past", now), [records[1]]);
+  assert.deepEqual(filterMyRegistrations(records, "waitlist", now), [records[2]]);
+  assert.deepEqual(filterMyRegistrations(records, "cancelled", now), [
+    records[3],
+    records[4],
+  ]);
 });

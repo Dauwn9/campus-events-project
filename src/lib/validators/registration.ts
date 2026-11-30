@@ -40,9 +40,9 @@ export type RegisterForEventInput = z.infer<typeof registerForEventInputSchema>;
 export const cancelRegistrationInputSchema = z.object({ registrationId: z.string().min(1) });
 export type CancelRegistrationInput = z.infer<typeof cancelRegistrationInputSchema>;
 
-export const myRegistrationsFilterSchema = z.object({
-  when: z.enum(["upcoming", "past", "all"]).default("upcoming"),
-});
+export const myRegistrationsFilterSchema = z
+  .enum(["upcoming", "past", "waitlist", "cancelled"])
+  .catch("upcoming");
 export type MyRegistrationsFilter = z.infer<typeof myRegistrationsFilterSchema>;
 
 // --- Состояние кнопки на странице события ---
