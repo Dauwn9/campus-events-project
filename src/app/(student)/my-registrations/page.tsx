@@ -1,7 +1,11 @@
 import Link from "next/link";
 import QRCode from "qrcode";
 import { ticketQROptions } from "@/lib/qr";
-import { getMyRegistrations } from "@/lib/services/registrations";
+import {
+  filterMyRegistrations,
+  getMyRegistrations,
+} from "@/lib/services/registrations";
+import { myRegistrationsFilterSchema } from "@/lib/validators/registration";
 import {
   PageHeading,
   Stats,
@@ -15,21 +19,40 @@ import { datePart } from "@/lib/event-design";
 export default async function MyRegistrationsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ when?: string }>;
+  searchParams: Promise<{ when?: string | string[] }>;
 }) {
   const query = await searchParams;
-  const all = await getMyRegistrations({ when: "all" });
-  const now = new Date();
-  const when = ["upcoming", "past", "all"].includes(query.when ?? "")
-    ? query.when!
-    : "upcoming";
-  const registrations = all.filter(
-    (r) =>
-      when === "all" ||
-      (when === "past"
-        ? Date.parse(r.event.endsAt) < now.getTime()
-        : Date.parse(r.event.endsAt) >= now.getTime()),
+  const filter = myRegistrationsFilterSchema.parse(
+    typeof query.when === "string" ? query.when : undefined,
   );
+  const all = [...(await getMyRegistrations())];
+  const now = new Date();
+  const registrations = filterMyRegistrations(all, filter, now.getTime());
+  const emptyStates = {
+    upcoming: {
+      title: "Предстоящих записей пока нет",
+      text: "Выберите событие в афише и запишитесь. Ваш билет появится здесь.",
+      href: "/",
+      label: "Посмотреть афишу",
+    },
+    past: {
+      title: "Прошедших встреч пока нет",
+      text: "После завершения события ваша запись появится здесь.",
+    },
+    waitlist: {
+      title: "Вы не в листе ожидания",
+      text: "Если свободных мест не будет, запись в очередь появится в этом разделе.",
+      href: "/",
+      label: "Посмотреть афишу",
+    },
+    cancelled: {
+      title: "Отменённых записей нет",
+      text: "Отменённые вами записи и отменённые события будут собраны здесь.",
+    },
+  } satisfies Record<
+    typeof filter,
+    { title: string; text: string; href?: string; label?: string }
+  >;
   return (
     <>
       <PageHeading
@@ -41,11 +64,7 @@ export default async function MyRegistrationsPage({
         items={[
           {
             label: "Предстоящих встреч",
-            value: all.filter(
-              (r) =>
-                r.status === "CONFIRMED" &&
-                Date.parse(r.event.endsAt) >= now.getTime(),
-            ).length,
+            value: filterMyRegistrations(all, "upcoming", now.getTime()).length,
           },
           {
             label: "В листе ожидания",
@@ -57,15 +76,17 @@ export default async function MyRegistrationsPage({
           },
         ]}
       />
-      <nav className="workspace-tabs" aria-label="Период регистраций">
+      <nav className="workspace-tabs" aria-label="Фильтр регистраций">
         {[
           { id: "upcoming", label: "Предстоящие" },
-          { id: "past", label: "История" },
-          { id: "all", label: "Все записи" },
+          { id: "past", label: "Прошедшие" },
+          { id: "waitlist", label: "Лист ожидания" },
+          { id: "cancelled", label: "Отменённые" },
         ].map((t) => (
           <Link
             key={t.id}
-            className={when === t.id ? "active" : ""}
+            className={filter === t.id ? "active" : ""}
+            aria-current={filter === t.id ? "page" : undefined}
             href={`/my-registrations?when=${t.id}`}
           >
             {t.label}
@@ -159,12 +180,7 @@ export default async function MyRegistrationsPage({
           )}
         </div>
       ) : (
-        <Empty
-          title="Пока нет встреч в этом разделе"
-          text="Выберите событие в афише и запишитесь. Ваш билет появится здесь."
-          href="/"
-          label="Посмотреть афишу"
-        />
+        <Empty {...emptyStates[filter]} />
       )}
     </>
   );

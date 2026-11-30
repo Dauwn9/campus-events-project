@@ -17,9 +17,30 @@ import { getEventById } from "./events";
 import type { Event } from "@/lib/validators/event";
 import { qrTokenFor, shortCodeFor } from "./tickets";
 
-export async function getMyRegistrations(
-  filter: Partial<MyRegistrationsFilter> = {},
+type FilterableRegistration = {
+  status: string;
+  event: { status: string; endsAt: string };
+};
+
+export function filterMyRegistrations<T extends FilterableRegistration>(
+  registrations: readonly T[],
+  filter: MyRegistrationsFilter,
+  now = Date.now(),
 ) {
+  return registrations.filter((registration) => {
+    const isCancelled =
+      registration.status === "CANCELLED" ||
+      registration.event.status === "CANCELLED";
+    if (filter === "cancelled") return isCancelled;
+    if (isCancelled) return false;
+    if (filter === "waitlist") return registration.status === "WAITLIST";
+    if (registration.status !== "CONFIRMED") return false;
+    const isUpcoming = Date.parse(registration.event.endsAt) >= now;
+    return filter === "upcoming" ? isUpcoming : !isUpcoming;
+  });
+}
+
+export async function getMyRegistrations() {
   const user = await requireRole("STUDENT");
   if (!USE_MOCKS) {
     const registrations = await getPrisma().registration.findMany({
@@ -69,14 +90,6 @@ export async function getMyRegistrations(
           imageUrl: registration.event.coverUrl ?? undefined,
         },
       }))
-      .filter(
-        (registration) =>
-          filter.when === undefined ||
-          filter.when === "all" ||
-          (filter.when === "past"
-            ? new Date(registration.event.endsAt) < new Date()
-            : new Date(registration.event.endsAt) >= new Date()),
-      )
       .sort((a, b) =>
         a.event.startsAt.localeCompare(b.event.startsAt),
       );
@@ -89,14 +102,6 @@ export async function getMyRegistrations(
       const event = store.events.find((e) => e.id === r.eventId);
       return event ? [{ ...r, event }] : [];
     })
-    .filter(
-      (r) =>
-        filter.when === undefined ||
-        filter.when === "all" ||
-        (filter.when === "past"
-          ? new Date(r.event.endsAt) < new Date()
-          : new Date(r.event.endsAt) >= new Date()),
-    )
     .sort((a, b) => a.event.startsAt.localeCompare(b.event.startsAt));
 }
 export async function registerForEvent(id: string) {
