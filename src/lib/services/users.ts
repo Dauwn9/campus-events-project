@@ -28,13 +28,32 @@ export type PublicProfile = {
   attendedCount: number;
   /** Предстоящие события, на которые человек записан (для студента). */
   upcoming: ProfileEvent[];
-  /** Опубликованные предстоящие события организатора. */
-  organized: ProfileEvent[];
+  /** События организатора, которые ещё не начались (ближайшие сверху). */
+  organizedUpcoming: ProfileEvent[];
+  /** События организатора, которые уже начались или прошли (новые сверху). */
+  organizedPast: ProfileEvent[];
+  /** Сколько событий организатора получили хотя бы один отзыв. */
+  ratedEventsCount: number;
 };
+
+const EMPTY_DETAILS = {
+  group: "",
+  isActive: false,
+  attendedCount: 0,
+  upcoming: [],
+  organizedUpcoming: [],
+  organizedPast: [],
+  ratedEventsCount: 0,
+};
+
+/** Организатор — публичная роль, как афиша: его профиль закрыть нельзя. */
+const isProfileClosed = (role: AuthenticatedRole, profilePrivate: boolean) =>
+  role !== "ORGANIZER" && profilePrivate;
 
 /**
  * Публичный профиль. Email не отдаётся никогда. В закрытом профиле другие
  * видят только имя и роль; сам пользователь и админ видят всё.
+ * Профиль организатора открыт всегда.
  */
 export async function getPublicProfile(
   viewer: ProfileViewer,
@@ -57,34 +76,46 @@ export async function getPublicProfile(
     const role = user ? toAppRole(user.role) : "GUEST";
     if (!user || role === "GUEST") return null;
     const isOwn = viewer.id === user.id;
-    const canSeeDetails =
-      !user.profilePrivate || isOwn || viewer.role === "ADMIN";
+    const isPrivate = isProfileClosed(role, user.profilePrivate);
+    const canSeeDetails = !isPrivate || isOwn || viewer.role === "ADMIN";
     const base = {
       id: user.id,
       name: user.name,
       role,
-      isPrivate: user.profilePrivate,
+      isPrivate,
       isOwn,
       canSeeDetails,
     };
-    if (!canSeeDetails)
-      return { ...base, group: "", isActive: false, attendedCount: 0, upcoming: [], organized: [] };
+    if (!canSeeDetails) return { ...base, ...EMPTY_DETAILS };
 
     const now = new Date();
     const visibleEvent = { status: "PUBLISHED" as const, archivedAt: null, startsAt: { gt: now } };
-    const [registrations, organized] = await Promise.all([
+    const eventSelect = { id: true, title: true, startsAt: true, location: true } as const;
+    const [registrations, organizedUpcoming, organizedPast, ratedEventsCount] = await Promise.all([
       prisma.registration.findMany({
         where: { userId: user.id, status: "CONFIRMED", event: visibleEvent },
-        select: { event: { select: { id: true, title: true, startsAt: true, location: true } } },
+        select: { event: { select: eventSelect } },
         orderBy: { event: { startsAt: "asc" } },
         take: 20,
       }),
       prisma.event.findMany({
         where: { organizerId: user.id, ...visibleEvent },
-        select: { id: true, title: true, startsAt: true, location: true },
+        select: eventSelect,
         orderBy: { startsAt: "asc" },
         take: 20,
       }),
+      prisma.event.findMany({
+        where: {
+          organizerId: user.id,
+          status: { in: ["PUBLISHED", "FINISHED"] },
+          archivedAt: null,
+          startsAt: { lte: now },
+        },
+        select: eventSelect,
+        orderBy: { startsAt: "desc" },
+        take: 20,
+      }),
+      prisma.event.count({ where: { organizerId: user.id, reviews: { some: {} } } }),
     ]);
     const toProfileEvent = (event: { id: string; title: string; startsAt: Date; location: string }) => ({
       id: event.id,
@@ -98,19 +129,20 @@ export async function getPublicProfile(
       isActive: user.priorityStatus === "ACTIVE",
       attendedCount: user.attendedCount,
       upcoming: registrations.map((registration) => toProfileEvent(registration.event)),
-      organized: organized.map(toProfileEvent),
+      organizedUpcoming: organizedUpcoming.map(toProfileEvent),
+      organizedPast: organizedPast.map(toProfileEvent),
+      ratedEventsCount,
     };
   }
 
   const store = readStore();
   const user = store.users.find((item) => item.id === userId);
   if (!user) return null;
-  const isPrivate = Boolean(user.profilePrivate);
+  const isPrivate = isProfileClosed(user.role, Boolean(user.profilePrivate));
   const isOwn = viewer.id === user.id;
   const canSeeDetails = !isPrivate || isOwn || viewer.role === "ADMIN";
   const base = { id: user.id, name: user.name, role: user.role, isPrivate, isOwn, canSeeDetails };
-  if (!canSeeDetails)
-    return { ...base, group: "", isActive: false, attendedCount: 0, upcoming: [], organized: [] };
+  if (!canSeeDetails) return { ...base, ...EMPTY_DETAILS };
   const now = new Date().toISOString();
   const visible = (eventId: string) =>
     store.events.find(
@@ -134,10 +166,25 @@ export async function getPublicProfile(
         return event ? [toProfileEvent(event)] : [];
       })
       .sort((a, b) => a.startsAt.localeCompare(b.startsAt)),
-    organized: store.events
+    organizedUpcoming: store.events
       .filter((event) => event.organizerId === user.id && visible(event.id))
       .map(toProfileEvent)
       .sort((a, b) => a.startsAt.localeCompare(b.startsAt)),
+    organizedPast: store.events
+      .filter(
+        (event) =>
+          event.organizerId === user.id &&
+          (event.status === "PUBLISHED" || event.status === "FINISHED") &&
+          !event.archivedAt &&
+          event.startsAt <= now,
+      )
+      .map(toProfileEvent)
+      .sort((a, b) => b.startsAt.localeCompare(a.startsAt)),
+    ratedEventsCount: store.events.filter(
+      (event) =>
+        event.organizerId === user.id &&
+        store.reviews.some((review) => review.eventId === event.id),
+    ).length,
   };
 }
 

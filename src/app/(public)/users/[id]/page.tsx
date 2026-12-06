@@ -2,6 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAnyRole } from "@/lib/auth";
 import { getPublicProfile, type ProfileEvent } from "@/lib/services/users";
+import { getEventById } from "@/lib/services/events";
+import { getOrganizerReviews, type ReviewWithEvent } from "@/lib/services/reviews";
+import type { RatingSummary } from "@/lib/validators/review";
 import { datePart } from "@/lib/event-design";
 
 const roleLabels = {
@@ -9,6 +12,71 @@ const roleLabels = {
   ORGANIZER: "Организатор",
   ADMIN: "Администратор",
 } as const;
+
+const pluralRules = new Intl.PluralRules("ru");
+
+/** «4.3 ★ · 12 отзывов по 5 событиям» */
+function ratingLabel({ average, count }: RatingSummary, events: number) {
+  if (average === null) return "Пока нет оценок";
+  const form = pluralRules.select(count);
+  const reviewsWord = form === "one" ? "отзыв" : form === "few" ? "отзыва" : "отзывов";
+  const eventsWord = pluralRules.select(events) === "one" ? "событию" : "событиям";
+  return `${average.toFixed(1)} ★ · ${count} ${reviewsWord} по ${events} ${eventsWord}`;
+}
+
+type ProfileReview = ReviewWithEvent & { eventAvailable: boolean };
+
+/** Рейтинг и последние отзывы. Событие в архиве не открывается — на него не ссылаемся. */
+async function loadOrganizerReviews(organizerId: string) {
+  const { summary, latest } = await getOrganizerReviews(organizerId);
+  const events = await Promise.all(latest.map((review) => getEventById(review.eventId)));
+  const reviews: ProfileReview[] = latest.map((review, index) => ({
+    ...review,
+    eventAvailable: events[index] !== null,
+  }));
+  return { summary, reviews };
+}
+
+function ReviewList({ reviews }: { reviews: ProfileReview[] }) {
+  return (
+    <section className="space-y-3" aria-label="Последние отзывы">
+      <h2 className="text-xl font-bold">Последние отзывы</h2>
+      {reviews.length === 0 ? (
+        <p className="text-muted">Пока нет отзывов.</p>
+      ) : (
+        <ul className="space-y-2">
+          {reviews.map((review) => (
+            <li key={review.id} className="space-y-1 rounded-control border border-border p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Link href={`/users/${review.userId}`} className="font-medium text-primary hover:underline">
+                  {review.userName}
+                </Link>
+                <span role="img" aria-label={`Оценка ${review.rating} из 5`} className="text-amber-500">
+                  {"★".repeat(review.rating)}
+                  {"☆".repeat(5 - review.rating)}
+                </span>
+              </div>
+              {review.text && <p className="whitespace-pre-wrap break-words">{review.text}</p>}
+              <p className="text-sm text-muted">
+                {review.eventAvailable ? (
+                  <Link href={`/events/${review.eventId}`} className="text-primary hover:underline">
+                    {review.eventTitle}
+                  </Link>
+                ) : (
+                  review.eventTitle
+                )}
+                {" · "}
+                <time dateTime={review.updatedAt}>
+                  {datePart(review.updatedAt, { day: "numeric", month: "long", year: "numeric" })}
+                </time>
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
 
 function EventList({ title, events, empty }: { title: string; events: ProfileEvent[]; empty: string }) {
   return (
@@ -45,6 +113,7 @@ export default async function UserProfilePage({
   ]);
   const profile = await getPublicProfile(viewer, id);
   if (!profile) notFound();
+  const organizer = profile.role === "ORGANIZER" ? await loadOrganizerReviews(profile.id) : null;
 
   const initials = profile.name
     .split(/\s+/)
@@ -64,6 +133,9 @@ export default async function UserProfilePage({
           <div>
             <h1 className="text-3xl font-bold">{profile.name}</h1>
             <p className="text-muted">{roleLabels[profile.role]}</p>
+            {organizer && (
+              <p className="font-medium">{ratingLabel(organizer.summary, profile.ratedEventsCount)}</p>
+            )}
           </div>
         </div>
         {profile.isOwn && (
@@ -106,8 +178,12 @@ export default async function UserProfilePage({
       {profile.canSeeDetails && profile.role === "STUDENT" && (
         <EventList title="Пойдёт на события" events={profile.upcoming} empty="Пока нет предстоящих записей." />
       )}
-      {profile.canSeeDetails && profile.role === "ORGANIZER" && (
-        <EventList title="Проводит события" events={profile.organized} empty="Пока нет опубликованных событий." />
+      {organizer && (
+        <>
+          <EventList title="Ближайшие события" events={profile.organizedUpcoming} empty="Пока нет ближайших событий." />
+          <EventList title="Прошедшие" events={profile.organizedPast} empty="Пока нет прошедших событий." />
+          <ReviewList reviews={organizer.reviews} />
+        </>
       )}
     </div>
   );

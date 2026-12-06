@@ -9,9 +9,12 @@ import {
 
 export default function ProfilePrivacy({
   userId,
+  canBePrivate,
   initialPrivate,
 }: {
   userId: string;
+  /** false — переключателя нет: профиль организатора всегда открыт. */
+  canBePrivate: boolean;
   initialPrivate: boolean;
 }) {
   const [isPrivate, setIsPrivate] = useState(initialPrivate);
@@ -37,7 +40,7 @@ export default function ProfilePrivacy({
     <div className="profile-privacy">
       {/* Без <form action>: React 19 сбрасывает такую форму после действия,
           и галочка визуально возвращалась бы в исходное положение. */}
-      <div>
+      {canBePrivate && <div>
         <fieldset disabled={pending}>
           <label className="profile-privacy-toggle">
             <input
@@ -70,7 +73,7 @@ export default function ProfilePrivacy({
             {state.message}
           </p>
         )}
-      </div>
+      </div>}
       <div className="profile-privacy-links">
         <Link className="workspace-button secondary" href={profilePath}>
           Как меня видят другие
