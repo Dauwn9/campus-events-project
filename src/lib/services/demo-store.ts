@@ -66,6 +66,16 @@ export type CampusNotification = {
   createdAt: string;
   readAt: string | null;
 };
+export type CampusReview = {
+  id: string;
+  eventId: string;
+  userId: string;
+  userName: string;
+  rating: number;
+  text: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
 export type CampusStore = {
   version: 1;
   qrSecret: string;
@@ -78,6 +88,7 @@ export type CampusStore = {
   auditLog: CampusAuditEntry[];
   friendships: CampusFriendship[];
   notifications: CampusNotification[];
+  reviews: CampusReview[];
 };
 export function hashPassword(password: string) {
   const salt = randomBytes(16).toString("hex");
@@ -188,6 +199,7 @@ function seed(): CampusStore {
       },
     ],
     notifications: [],
+    reviews: [],
   };
   store.events.find((e) => e.id === "evt-10")!.status = "PENDING";
   for (const event of store.events) {
@@ -264,6 +276,7 @@ function consistentState(store: CampusStore) {
     },
   ];
   store.notifications ??= [];
+  store.reviews ??= [];
   for (const user of store.users) user.blockedUntil ??= null;
   for (const event of store.events) event.archivedAt ??= null;
   for (const category of store.categories) category.archivedAt ??= null;
