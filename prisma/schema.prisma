@@ -95,6 +95,7 @@ model User {
   checkIns               Registration[]        @relation("RegistrationCheckedInBy")
   favorites              Favorite[]
   comments               Comment[]
+  reviews                EventReview[]
   priorityMemberships    EventPriorityMember[]
   staffAssignments       EventStaff[]
   sessions               Session[]
@@ -197,6 +198,7 @@ model Event {
   registrations   Registration[]
   favorites       Favorite[]
   comments        Comment[]
+  reviews         EventReview[]
   notifications   Notification[]
   priorityMembers EventPriorityMember[]
   staff           EventStaff[]
@@ -295,6 +297,27 @@ model Comment {
   createdAt DateTime @default(now())
 
   @@index([eventId, createdAt])
+}
+
+// Отзыв о событии: оценка 1–5 и необязательный текст. Один на студента
+// и событие (повторная отправка обновляет отзыв). Рейтинг организатора —
+// среднее по отзывам его событий, отдельно не хранится.
+model EventReview {
+  id     String  @id @default(cuid())
+  rating Int
+  text   String? @db.Text
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  eventId String
+  event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([eventId, userId])
+  @@index([userId])
 }
 
 // ============================================================

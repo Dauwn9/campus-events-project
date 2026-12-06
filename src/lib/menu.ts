@@ -20,5 +20,6 @@ export const MENU: Record<Role, { label: string; href: string }[]> = {
   ADMIN: [
     { label: "Модерация", href: "/admin" },
     { label: "Пользователи", href: "/admin/users" },
+    { label: "Отзывы", href: "/admin/reviews" },
   ],
 };

@@ -57,6 +57,7 @@ async function main() {
   // --- очистка: сначала зависимые таблицы, потом основные ---
   await prisma.notification.deleteMany();
   await prisma.friendship.deleteMany();
+  await prisma.eventReview.deleteMany();
   await prisma.comment.deleteMany();
   await prisma.favorite.deleteMany();
   await prisma.eventStaff.deleteMany();
@@ -512,6 +513,17 @@ async function main() {
       event: { endsAt: { lt: new Date() } },
     },
     data: { noShowAt: new Date() },
+  });
+
+  // Отзывы: оценивают только отмеченные на входе (см. attended выше).
+  await prisma.eventReview.createMany({
+    data: [
+      { userId: student1.id, eventId: pastEvent1.id, rating: 5, text: "Отличный хакатон, хочу на следующий!" },
+      { userId: student2.id, eventId: pastEvent1.id, rating: 4, text: "Хорошая организация, но не хватило розеток." },
+      { userId: student3.id, eventId: pastEvent1.id, rating: 5, text: null },
+      { userId: student1.id, eventId: pastEvent2.id, rating: 3, text: "Интересно, но начали на полчаса позже." },
+      { userId: student2.id, eventId: pastEvent2.id, rating: 2, text: "Плохо было слышно в задних рядах." },
+    ],
   });
 
   // Друзья: student1 и student2 дружат, student3 ждёт ответа от student1.
