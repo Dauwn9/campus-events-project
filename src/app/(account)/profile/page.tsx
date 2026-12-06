@@ -139,6 +139,7 @@ export default async function ProfilePage() {
           )}
           <ProfilePrivacy
             userId={user.id}
+            canBePrivate={user.role !== "ORGANIZER"}
             initialPrivate={await getProfilePrivacy(user.id)}
           />
           <form action={logoutAction}>
