@@ -7,6 +7,7 @@ import Icon from "@/components/ui/Icon";
 const links = [
   { label: "Обзор", href: "/admin", icon: "grid" },
   { label: "Модерация", href: "/admin/moderation", icon: "eye" },
+  { label: "Статистика", href: "/admin/stats", icon: "chart" },
   { label: "Архив событий", href: "/admin/archive", icon: "calendar" },
   { label: "Категории", href: "/admin/categories", icon: "list" },
   { label: "Пользователи", href: "/admin/users", icon: "people" },

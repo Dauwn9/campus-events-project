@@ -13,7 +13,13 @@ import { z } from "zod";
 import { toAppRole, type Role } from "@/lib/roles";
 import { listAuditEntries, writeAudit } from "./audit";
 import { buildAttendanceStats, type AttendanceStats } from "@/lib/admin-stats";
-import { isKnownGroup, schoolForGroup } from "@/lib/academic-groups";
+import { isKnownGroup, schoolForGroup, SCHOOLS } from "@/lib/academic-groups";
+import {
+  buildDetailedStats,
+  NO_SCHOOL,
+  type DetailedStats,
+  type DetailedStatsFilters,
+} from "@/lib/admin-detailed-stats";
 
 const adminUserUpdateSchema = z
   .object({
@@ -536,6 +542,133 @@ export async function getAdminAttendanceStats(): Promise<AttendanceStats> {
       (user) => user.role === "STUDENT" && user.priorityStatus === "ACTIVE",
     ).length,
   });
+}
+
+export type AdminDetailedStats = DetailedStats & {
+  options: {
+    categories: { id: string; name: string }[];
+    organizers: { id: string; name: string }[];
+    schools: string[];
+  };
+};
+
+/**
+ * Данные для вкладки «Статистика»: опубликованные и завершённые события,
+ * включая архивные, — это история кампуса, а не афиша.
+ */
+export async function getAdminDetailedStats(
+  filters: DetailedStatsFilters,
+): Promise<AdminDetailedStats> {
+  await requireRole("ADMIN");
+  const schools = [...SCHOOLS.map((school) => school.name), NO_SCHOOL];
+
+  if (!USE_MOCKS) {
+    const prisma = getPrisma();
+    const [events, registrations, reviews] = await Promise.all([
+      prisma.event.findMany({
+        where: { status: { in: ["PUBLISHED", "FINISHED"] } },
+        select: {
+          id: true,
+          title: true,
+          startsAt: true,
+          endsAt: true,
+          capacity: true,
+          categoryId: true,
+          category: { select: { name: true } },
+          organizerId: true,
+          organizer: { select: { name: true } },
+        },
+      }),
+      prisma.registration.findMany({
+        where: { event: { status: { in: ["PUBLISHED", "FINISHED"] } } },
+        select: {
+          eventId: true,
+          status: true,
+          createdAt: true,
+          checkedInAt: true,
+          user: { select: { school: true } },
+        },
+      }),
+      prisma.eventReview.findMany({
+        where: { event: { status: { in: ["PUBLISHED", "FINISHED"] } } },
+        select: { eventId: true, rating: true },
+      }),
+    ]);
+    const statsEvents = events.map((event) => ({
+      id: event.id,
+      title: event.title,
+      startsAt: event.startsAt.toISOString(),
+      endsAt: event.endsAt.toISOString(),
+      capacity: event.capacity,
+      categoryId: event.categoryId,
+      categoryName: event.category.name,
+      organizerId: event.organizerId,
+      organizerName: event.organizer.name,
+    }));
+    return {
+      ...buildDetailedStats({
+        events: statsEvents,
+        registrations: registrations.map((registration) => ({
+          eventId: registration.eventId,
+          status: registration.status,
+          createdAt: registration.createdAt.toISOString(),
+          checkedInAt: registration.checkedInAt?.toISOString() ?? null,
+          school: registration.user.school || null,
+        })),
+        reviews,
+        filters,
+      }),
+      options: detailedStatsOptions(statsEvents, schools),
+    };
+  }
+
+  const store = readStore();
+  const userById = new Map(store.users.map((user) => [user.id, user]));
+  const categoryName = new Map(store.categories.map((category) => [category.id, category.name]));
+  const statsEvents = store.events
+    .filter((event) => ["PUBLISHED", "FINISHED"].includes(event.status))
+    .map((event) => ({
+      id: event.id,
+      title: event.title,
+      startsAt: event.startsAt,
+      endsAt: event.endsAt,
+      capacity: event.capacity,
+      categoryId: event.categoryId,
+      categoryName: categoryName.get(event.categoryId) ?? "Без категории",
+      organizerId: event.organizerId,
+      organizerName:
+        userById.get(event.organizerId)?.name ?? event.organizerName ?? "Организатор",
+    }));
+  return {
+    ...buildDetailedStats({
+      events: statsEvents,
+      registrations: store.registrations.map((registration) => ({
+        eventId: registration.eventId,
+        status: registration.status,
+        createdAt: registration.createdAt,
+        checkedInAt: registration.checkedInAt ?? null,
+        school: userById.get(registration.userId)?.school || null,
+      })),
+      reviews: store.reviews,
+      filters,
+    }),
+    options: detailedStatsOptions(statsEvents, schools),
+  };
+}
+
+function detailedStatsOptions(
+  events: { categoryId: string; categoryName: string; organizerId: string; organizerName: string }[],
+  schools: string[],
+) {
+  const unique = (pairs: [string, string][]) =>
+    [...new Map(pairs).entries()]
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name, "ru"));
+  return {
+    categories: unique(events.map((event) => [event.categoryId, event.categoryName])),
+    organizers: unique(events.map((event) => [event.organizerId, event.organizerName])),
+    schools,
+  };
 }
 
 /**

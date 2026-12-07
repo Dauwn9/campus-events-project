@@ -11,6 +11,8 @@ const paths = {
   eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Zm10-3a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z",
   eyeOff: "M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A10.7 10.7 0 0 1 12 5c5.5 0 10 7 10 7a15.8 15.8 0 0 1-4.1 4.7M6.6 6.6A15.8 15.8 0 0 0 2 12s3.5 7 10 7a10.7 10.7 0 0 0 3.5-.6",
   chevron: "m9 5 7 7-7 7",
+  chart: "M3 3v18h18M8 16v-5m5 5V8m5 8v-3",
+  download: "M12 3v12m-5-5 5 5 5-5M4 21h16",
   people: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M13 3a4 4 0 0 1 0 8m9 10v-2a4 4 0 0 0-3-3.87M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z",
 };
 export default function Icon({ name, size = 18 }: { name: keyof typeof paths; size?: number }) {
