@@ -28,9 +28,9 @@ export type PublicProfile = {
   attendedCount: number;
   /** Предстоящие события, на которые человек записан (для студента). */
   upcoming: ProfileEvent[];
-  /** События организатора, которые ещё не начались (ближайшие сверху). */
+  /** События организатора, которые ещё не закончились — идущие сейчас тоже здесь (ближайшие сверху). */
   organizedUpcoming: ProfileEvent[];
-  /** События организатора, которые уже начались или прошли (новые сверху). */
+  /** События организатора, которые уже закончились (новые сверху). */
   organizedPast: ProfileEvent[];
   /** Сколько событий организатора получили хотя бы один отзыв. */
   ratedEventsCount: number;
@@ -99,7 +99,7 @@ export async function getPublicProfile(
         take: 20,
       }),
       prisma.event.findMany({
-        where: { organizerId: user.id, ...visibleEvent },
+        where: { organizerId: user.id, status: "PUBLISHED", archivedAt: null, endsAt: { gt: now } },
         select: eventSelect,
         orderBy: { startsAt: "asc" },
         take: 20,
@@ -109,7 +109,7 @@ export async function getPublicProfile(
           organizerId: user.id,
           status: { in: ["PUBLISHED", "FINISHED"] },
           archivedAt: null,
-          startsAt: { lte: now },
+          endsAt: { lte: now },
         },
         select: eventSelect,
         orderBy: { startsAt: "desc" },
@@ -167,7 +167,13 @@ export async function getPublicProfile(
       })
       .sort((a, b) => a.startsAt.localeCompare(b.startsAt)),
     organizedUpcoming: store.events
-      .filter((event) => event.organizerId === user.id && visible(event.id))
+      .filter(
+        (event) =>
+          event.organizerId === user.id &&
+          event.status === "PUBLISHED" &&
+          !event.archivedAt &&
+          event.endsAt > now,
+      )
       .map(toProfileEvent)
       .sort((a, b) => a.startsAt.localeCompare(b.startsAt)),
     organizedPast: store.events
@@ -176,7 +182,7 @@ export async function getPublicProfile(
           event.organizerId === user.id &&
           (event.status === "PUBLISHED" || event.status === "FINISHED") &&
           !event.archivedAt &&
-          event.startsAt <= now,
+          event.endsAt <= now,
       )
       .map(toProfileEvent)
       .sort((a, b) => b.startsAt.localeCompare(a.startsAt)),

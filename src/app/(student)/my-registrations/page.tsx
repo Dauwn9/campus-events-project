@@ -143,28 +143,32 @@ export default async function MyRegistrationsPage({
                         })}
                       </span>
                     )}
-                    {reviewState?.canReview &&
-                      (reviewState.review ? (
-                        <span className="flex items-center gap-2 text-sm">
-                          <span>
-                            Ваша оценка: {"★".repeat(reviewState.review.rating)}
-                            {"☆".repeat(5 - reviewState.review.rating)}
-                          </span>
+                    {/* Свою оценку показываем всегда; изменить или поставить — пока открыт срок. */}
+                    {reviewState?.review ? (
+                      <span className="flex items-center gap-2 text-sm">
+                        <span>
+                          Ваша оценка: {"★".repeat(reviewState.review.rating)}
+                          {"☆".repeat(5 - reviewState.review.rating)}
+                        </span>
+                        {reviewState.canReview && (
                           <Link
                             href={`/events/${r.eventId}#reviews`}
                             className="hover:underline"
                           >
                             Изменить
                           </Link>
-                        </span>
-                      ) : (
+                        )}
+                      </span>
+                    ) : (
+                      reviewState?.canReview && (
                         <Link
                           href={`/events/${r.eventId}#reviews`}
                           className="workspace-button"
                         >
                           Оценить
                         </Link>
-                      ))}
+                      )
+                    )}
                   </div>
                   {qr && (
                     <details className="ticket-details">
