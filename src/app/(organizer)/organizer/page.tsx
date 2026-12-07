@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireRole } from "@/lib/auth";
 import { getEvents } from "@/lib/services/events";
 import { getOrganizerCheckInCount } from "@/lib/services/organizer";
+import { getEventRatings } from "@/lib/services/reviews";
 import { PageHeading, Stats } from "@/components/workspace/WorkspaceUI";
 import EventTable from "@/components/workspace/EventTable";
 import Icon from "@/components/ui/Icon";
@@ -12,9 +13,10 @@ export default async function OrganizerPage({
 }) {
   const params = await searchParams;
   const user = await requireRole("ORGANIZER");
-  const [events, visits] = await Promise.all([
-    getEvents({ organizerId: user.id }),
+  const events = await getEvents({ organizerId: user.id });
+  const [visits, ratings] = await Promise.all([
     getOrganizerCheckInCount(user.id),
+    getEventRatings(events.map((e) => e.id)),
   ]);
   return (
     <>
@@ -44,6 +46,7 @@ export default async function OrganizerPage({
       />
       <EventTable
         events={events}
+        ratings={Object.fromEntries(ratings)}
         now={new Date().toISOString()}
         initial={{ q: params.q, status: params.status, period: params.period }}
       />

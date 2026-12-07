@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { Event } from "@/lib/validators/event";
+import type { RatingSummary } from "@/lib/validators/review";
 import { datePart } from "@/lib/event-design";
 import { statusLabels } from "@/lib/status";
 import Icon from "@/components/ui/Icon";
@@ -34,10 +35,12 @@ function matchesPeriod(event: Event, period: Period, now: Date) {
 export default function EventTable({
   events,
   now,
+  ratings = {},
   initial = {},
 }: {
   events: Event[];
   now: string;
+  ratings?: Record<string, RatingSummary>;
   initial?: EventTableInitial;
 }) {
   const [query, setQuery] = useState(initial.q ?? "");
@@ -112,6 +115,7 @@ export default function EventTable({
               <th>Дата и время</th>
               <th>Участники</th>
               <th>Статус</th>
+              <th>Оценка</th>
               <th>
                 <span className="sr-only">Открыть</span>
               </th>
@@ -156,6 +160,12 @@ export default function EventTable({
                   >
                     {statusLabels[event.status]}
                   </span>
+                </td>
+                <td data-label="Оценка">
+                  {new Date(event.endsAt) < nowDate &&
+                  ratings[event.id]?.average != null
+                    ? `${ratings[event.id].average!.toFixed(1)} ★ (${ratings[event.id].count})`
+                    : "—"}
                 </td>
                 <td>
                   <Link
