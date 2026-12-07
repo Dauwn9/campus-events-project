@@ -11,6 +11,7 @@ import { getEventById } from "@/lib/services/events";
 import { getEventReviews, getMyReviewState } from "@/lib/services/reviews";
 import EventPoster from "@/components/events/EventPoster";
 import { datePart } from "@/lib/event-design";
+import ScrollToHash from "@/components/events/ScrollToHash";
 import { getEventRegistrationState } from "@/lib/services/registrations";
 import { getMyFavoriteIds } from "@/lib/services/favorites";
 import { registerAction, favoriteAction, deleteCommentAction } from "@/app/campus-actions";
@@ -121,6 +122,7 @@ export default async function EventPage({
       </section>
 
       <section id="reviews" className="space-y-4" aria-labelledby="reviews-heading">
+        <ScrollToHash id="reviews" />
         <h2 id="reviews-heading" className="text-2xl font-bold">
           Отзывы
         </h2>
@@ -147,7 +149,7 @@ export default async function EventPage({
                     </Link>
                   )}
                   <time className="text-sm text-muted" dateTime={review.createdAt}>
-                    {new Date(review.createdAt).toLocaleString("ru-RU")}
+                    {datePart(review.createdAt, { day: "numeric", month: "long", year: "numeric" })}
                   </time>
                 </div>
                 <Stars value={review.rating} />
@@ -163,7 +165,6 @@ export default async function EventPage({
         )}
         {myReview?.canReview ? (
           <ActionForm
-            key={myReview.review?.id ?? "new"}
             action={saveReviewAction.bind(null, id)}
             className="space-y-3"
           >
