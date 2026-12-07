@@ -70,6 +70,7 @@ const eventInclude = {
   _count: {
     select: { registrations: { where: { status: "CONFIRMED" as const } } },
   },
+  organizer: { select: { name: true } },
 } satisfies Prisma.EventInclude;
 
 type DatabaseEvent = Prisma.EventGetPayload<{ include: typeof eventInclude }>;
@@ -86,6 +87,7 @@ function toEvent(event: DatabaseEvent): Event {
     registeredCount: event._count.registrations,
     categoryId: event.categoryId,
     organizerId: event.organizerId,
+    organizerName: event.organizer?.name || undefined,
     status: event.status,
     archivedAt: event.archivedAt?.toISOString() ?? null,
     imageUrl: event.coverUrl ?? undefined,
@@ -93,6 +95,15 @@ function toEvent(event: DatabaseEvent): Event {
     registrationOpensAt: event.registrationOpensAt?.toISOString() ?? undefined,
     priorityWindowHours: event.priorityWindowHours,
   };
+}
+
+/** Ветка моков: имя организатора берём из демо-хранилища по organizerId. */
+function withMockOrganizerNames(events: Event[]): Event[] {
+  const users = readStore().users;
+  return events.map((event) => {
+    const name = users.find((user) => user.id === event.organizerId)?.name;
+    return name ? { ...event, organizerName: name } : event;
+  });
 }
 
 function databaseWhere(filters: EventFilters): Prisma.EventWhereInput {
@@ -132,18 +143,20 @@ export async function getEvents(filters: EventFilters = {}): Promise<Event[]> {
     return events.map(toEvent);
   }
   const q = filters.search?.trim().toLowerCase();
-  return readStore()
-    .events.filter(
-      (e) =>
-        !e.archivedAt &&
-        (!filters.status || e.status === filters.status) &&
-        (!filters.categoryId || e.categoryId === filters.categoryId) &&
-        (!filters.organizerId || e.organizerId === filters.organizerId) &&
-        (!filters.from || e.startsAt >= filters.from) &&
-        (!filters.to || e.startsAt <= filters.to) &&
-        (!q || `${e.title} ${e.description}`.toLowerCase().includes(q)),
-    )
-    .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  return withMockOrganizerNames(
+    readStore()
+      .events.filter(
+        (e) =>
+          !e.archivedAt &&
+          (!filters.status || e.status === filters.status) &&
+          (!filters.categoryId || e.categoryId === filters.categoryId) &&
+          (!filters.organizerId || e.organizerId === filters.organizerId) &&
+          (!filters.from || e.startsAt >= filters.from) &&
+          (!filters.to || e.startsAt <= filters.to) &&
+          (!q || `${e.title} ${e.description}`.toLowerCase().includes(q)),
+      )
+      .sort((a, b) => a.startsAt.localeCompare(b.startsAt)),
+  );
 }
 
 export async function getEventById(id: string): Promise<Event | null> {
@@ -154,7 +167,8 @@ export async function getEventById(id: string): Promise<Event | null> {
     });
     return event ? toEvent(event) : null;
   }
-  return readStore().events.find((e) => e.id === id && !e.archivedAt) ?? null;
+  const event = readStore().events.find((e) => e.id === id && !e.archivedAt);
+  return event ? withMockOrganizerNames([event])[0] : null;
 }
 
 /** Публичный список: только PUBLISHED, с пагинацией на сервере. */
@@ -490,7 +504,9 @@ export async function getArchivedEvents(): Promise<Event[]> {
     });
     return events.map(toEvent);
   }
-  return readStore()
-    .events.filter((event) => Boolean(event.archivedAt))
-    .sort((a, b) => b.archivedAt!.localeCompare(a.archivedAt!));
+  return withMockOrganizerNames(
+    readStore()
+      .events.filter((event) => Boolean(event.archivedAt))
+      .sort((a, b) => b.archivedAt!.localeCompare(a.archivedAt!)),
+  );
 }

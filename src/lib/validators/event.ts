@@ -20,6 +20,7 @@ export const eventSchema = z.object({
   registeredCount: z.number().int().min(0),
   categoryId: z.string(),
   organizerId: z.string(),
+  organizerName: z.string().optional(),
   status: eventStatusSchema,
   archivedAt: z.iso.datetime().nullable().optional(),
   imageUrl: z.string().url().optional(),
@@ -30,7 +31,12 @@ export const eventSchema = z.object({
 });
 
 export const eventInputSchema = eventSchema
-  .omit({ id: true, registeredCount: true, archivedAt: true })
+  .omit({
+    id: true,
+    registeredCount: true,
+    archivedAt: true,
+    organizerName: true,
+  })
   .refine((e) => new Date(e.endsAt) > new Date(e.startsAt), {
     message: "Окончание должно быть позже начала",
     path: ["endsAt"],
