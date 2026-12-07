@@ -113,7 +113,11 @@ export default async function FriendsPage({
                 className="flex flex-wrap items-center justify-between gap-3 py-3"
               >
                 <div>
-                  <p className="font-medium">{result.name}</p>
+                  <p className="font-medium">
+                    <Link href={`/users/${result.id}`} className="hover:underline">
+                      {result.name}
+                    </Link>
+                  </p>
                   <p className="text-sm text-muted">{result.group}</p>
                 </div>
                 {result.state === "NONE" ? (
@@ -158,7 +162,11 @@ export default async function FriendsPage({
               key={id}
             >
               <div>
-                <p className="font-medium">{user.name}</p>
+                <p className="font-medium">
+                  <Link href={`/users/${user.id}`} className="hover:underline">
+                    {user.name}
+                  </Link>
+                </p>
                 <p className="text-sm text-muted">{user.group}</p>
               </div>
               <FriendActions friendshipId={id} />
@@ -182,7 +190,11 @@ export default async function FriendsPage({
                 className="flex flex-wrap items-center justify-between gap-3 py-3"
               >
                 <div>
-                  <p className="font-medium">{friend.name}</p>
+                  <p className="font-medium">
+                    <Link href={`/users/${friend.id}`} className="hover:underline">
+                      {friend.name}
+                    </Link>
+                  </p>
                   <p className="text-sm text-muted">{friend.group}</p>
                 </div>
                 <form action={removeFriendAction}>
@@ -250,7 +262,10 @@ export default async function FriendsPage({
           <h2 className="text-lg font-semibold">Ожидают ответа</h2>
           {data.outgoing.map(({ id, user }) => (
             <p className="text-sm text-muted" key={id}>
-              {user.name} · запрос отправлен
+              <Link href={`/users/${user.id}`} className="hover:underline">
+                {user.name}
+              </Link>{" "}
+              · запрос отправлен
             </p>
           ))}
         </section>

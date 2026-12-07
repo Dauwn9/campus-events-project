@@ -5,7 +5,9 @@ import {
   filterMyRegistrations,
   getMyRegistrations,
 } from "@/lib/services/registrations";
+import { getMyReviewState } from "@/lib/services/reviews";
 import { myRegistrationsFilterSchema } from "@/lib/validators/registration";
+import { requireRole } from "@/lib/auth";
 import {
   PageHeading,
   Stats,
@@ -25,9 +27,28 @@ export default async function MyRegistrationsPage({
   const filter = myRegistrationsFilterSchema.parse(
     typeof query.when === "string" ? query.when : undefined,
   );
-  const all = [...(await getMyRegistrations())];
+  const [student, myRegistrations] = await Promise.all([
+    requireRole("STUDENT"),
+    getMyRegistrations(),
+  ]);
+  const all = [...myRegistrations];
   const now = new Date();
   const registrations = filterMyRegistrations(all, filter, now.getTime());
+  const reviewStates = new Map<
+    string,
+    Awaited<ReturnType<typeof getMyReviewState>>
+  >(
+    filter === "past"
+      ? await Promise.all(
+          registrations
+            .filter((registration) => registration.checkedInAt)
+            .map(async (registration) => [
+              registration.eventId,
+              await getMyReviewState(student, registration.eventId),
+            ] as const),
+        )
+      : [],
+  );
   const emptyStates = {
     upcoming: {
       title: "Предстоящих записей пока нет",
@@ -97,6 +118,7 @@ export default async function MyRegistrationsPage({
         <div className="student-events-list">
           {await Promise.all(
             registrations.map(async (r) => {
+              const reviewState = reviewStates.get(r.eventId);
               const active =
                 r.status === "CONFIRMED" &&
                 r.event.status === "PUBLISHED" &&
@@ -121,6 +143,28 @@ export default async function MyRegistrationsPage({
                         })}
                       </span>
                     )}
+                    {reviewState?.canReview &&
+                      (reviewState.review ? (
+                        <span className="flex items-center gap-2 text-sm">
+                          <span>
+                            Ваша оценка: {"★".repeat(reviewState.review.rating)}
+                            {"☆".repeat(5 - reviewState.review.rating)}
+                          </span>
+                          <Link
+                            href={`/events/${r.eventId}#reviews`}
+                            className="hover:underline"
+                          >
+                            Изменить
+                          </Link>
+                        </span>
+                      ) : (
+                        <Link
+                          href={`/events/${r.eventId}#reviews`}
+                          className="workspace-button"
+                        >
+                          Оценить
+                        </Link>
+                      ))}
                   </div>
                   {qr && (
                     <details className="ticket-details">
