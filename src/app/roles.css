@@ -3939,3 +3939,82 @@ select[aria-invalid="true"] { border-color: #c0392b; }
   width: 100%;
   resize: vertical;
 }
+
+/* ---- Админка: вкладка «Статистика» ---- */
+.stats-page {
+  display: grid;
+  gap: 17px;
+}
+.stats-page .admin-metrics,
+.stats-page .admin-attendance-grid {
+  margin: 0;
+}
+.stats-metrics {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.stats-filter-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.stats-filter-panel .history-filter-row {
+  margin-top: 12px;
+}
+.admin-content .stats-filter-hint {
+  margin-top: 12px;
+  color: var(--dashboard-muted);
+  font-size: 11px;
+}
+.stats-chart {
+  gap: 3px;
+}
+.stats-section .admin-card-heading {
+  align-items: flex-start;
+}
+.stats-export {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.stats-table-wrap {
+  margin-top: 14px;
+  border-color: var(--dashboard-border);
+}
+.admin-content .stats-table th {
+  background: #222c39;
+  color: var(--dashboard-muted);
+}
+.admin-content .stats-table td {
+  padding: 13px 16px;
+  border-color: var(--dashboard-border);
+  color: var(--dashboard-text);
+}
+.admin-content .stats-table small {
+  color: var(--dashboard-muted);
+  margin-top: 4px;
+}
+.admin-content .stats-table a {
+  color: var(--dashboard-text);
+  font-weight: 560;
+}
+.admin-content .stats-table a:hover {
+  color: var(--dashboard-cyan);
+}
+@media (max-width: 1120px) {
+  .stats-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  .stats-metrics,
+  .stats-filter-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* В мобильной раскладке таблиц последний столбец — кнопка действия; здесь его нет. */
+  .stats-table tbody td:last-child {
+    position: static;
+  }
+  .stats-table tbody tr {
+    padding-right: 14px;
+  }
+}
